@@ -66,7 +66,3 @@ open http://localhost:8500
 ./scripts/lab-ctl.sh cisco-cli hq
 ```
 
-## Dokumentasi Tambahan
-- [Network SOP & Troubleshooting Runbook](docs/NETWORK_SOP_AND_RUNBOOK.md)
-- [Panduan Perakitan Cisco Packet Tracer](cisco-packet-tracer/PACKET_TRACER_GUIDE.md)
-- [CV & Portfolio Highlights](docs/CV_PORTFOLIO_HIGHLIGHTS.md)
