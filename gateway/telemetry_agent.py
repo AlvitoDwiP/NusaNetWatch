@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Read-only telemetry agent for NusaNetWatch (port 9100).
+"""Telemetry & safe lab-control agent for NusaNetWatch (port 9100).
 
-Exposes OSPF neighbor/route state, StrongSwan IPSec SA stats,
-and iptables FORWARD drop counters without exposing Docker socket.
+Exposes OSPF, BGP (AS 65001/65002), VRRP HA state, StrongSwan IPSec SA stats,
+interface role mappings, and iptables FORWARD drop counters.
 """
 
 import json
@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ALLOWED_CLIENT_IPS = {"10.20.10.10", "127.0.0.1"}
 ROUTER_ROLE = os.environ.get("ROUTER_ROLE", "unknown")
+HA_ROLE = os.environ.get("HA_ROLE", "MASTER")
 
 
 def run_cmd(cmd: list[str], timeout: int = 3) -> str:
@@ -23,15 +24,56 @@ def run_cmd(cmd: list[str], timeout: int = 3) -> str:
         return ""
 
 
+def get_iface_roles() -> dict[str, str]:
+    out = run_cmd(["ip", "-o", "-4", "addr", "show"])
+    roles: dict[str, str] = {}
+    prefix_map = {
+        "172.16.10.": "WAN ISP-A (Primary)",
+        "172.16.20.": "WAN ISP-B (Backup)",
+        "10.10.100.": "HQ App Tier",
+        "10.10.200.": "HQ Restricted DB",
+        "10.20.10.": "VLAN 10 NetOps",
+        "10.20.20.": "VLAN 20 Staff",
+        "10.20.30.": "VLAN 30 Sandbox",
+        "10.20.40.": "VLAN 40 Guest",
+        "10.30.10.": "SBY Branch LAN",
+    }
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 4:
+            iface = parts[1]
+            ip_cidr = parts[3]
+            for pfx, label in prefix_map.items():
+                if ip_cidr.startswith(pfx):
+                    roles[iface] = label
+                    break
+    return roles
+
+
+def find_ispa_iface() -> str | None:
+    for iface, role in get_iface_roles().items():
+        if "ISP-A" in role:
+            return iface
+    try:
+        with open("/etc/frr/frr.conf", "r", encoding="utf-8") as f:
+            txt = f.read()
+        m = re.search(r"interface\s+(\S+)\s*\n(?:[^\n]*\n)*?\s*ip ospf cost 10\b", txt)
+        if m:
+            return m.group(1)
+    except Exception:
+        pass
+    return None
+
+
 def get_ospf_status() -> dict:
-    peer_loopback = "10.254.0.1" if ROUTER_ROLE == "branch" else "10.254.0.2"
+    peer_loopback = "10.254.0.1" if ROUTER_ROLE in ("branch", "branch-sby") else "10.254.0.2"
     neigh_out = run_cmd(["vtysh", "-c", "show ip ospf neighbor"])
     route_out = run_cmd(["ip", "route", "get", peer_loopback])
 
     neighbors = []
     for line in neigh_out.splitlines():
         m = re.match(
-            r"^\s*(\d+\.\d+\.\d+\.\d+)\s+\d+\s+(\S+)\s+\S+\s+(\d+\.\d+\.\d+\.\d+)\s+(\S+)",
+            r"^\s*(\d+\.\d+\.\d+\.\d+)\s+\d+\s+(\S+)\s+\S+\s+\S+\s+(\d+\.\d+\.\d+\.\d+)\s+(\S+)",
             line,
         )
         if m:
@@ -61,6 +103,30 @@ def get_ospf_status() -> dict:
         "next_hop": next_hop,
         "active_interface": active_iface,
         "neighbors": neighbors,
+        "raw": neigh_out,
+    }
+
+
+def get_bgp_status() -> dict:
+    bgp_out = run_cmd(["vtysh", "-c", "show ip bgp summary"])
+    established = len(re.findall(r"6500[123]\s+\d+\s+\d+\s+\S+\s+\d+\s+\d+\s+\S+\s+\d+", bgp_out))
+    asn = "AS 65001" if ROUTER_ROLE == "hq" else ("AS 65003" if ROUTER_ROLE == "branch-sby" else "AS 65002")
+    return {
+        "asn": asn,
+        "established_peers": established,
+        "raw": bgp_out,
+    }
+
+
+def get_vrrp_status() -> dict:
+    if ROUTER_ROLE != "branch":
+        return {"state": "N/A", "vip_active": False}
+    addr_out = run_cmd(["ip", "-4", "addr", "show"])
+    vip_active = "10.20.10.1/24" in addr_out
+    return {
+        "configured_role": HA_ROLE,
+        "state": "MASTER" if vip_active else "BACKUP",
+        "vip_active": vip_active,
     }
 
 
@@ -88,6 +154,7 @@ def get_ipsec_status() -> dict:
         "bytes_out": bytes_out,
         "packets_in": packets_in,
         "packets_out": packets_out,
+        "raw": sas_out,
     }
 
 
@@ -97,6 +164,7 @@ def get_firewall_counters() -> dict:
         "FW02_GUEST_TO_INTERNAL_DROP": {"packets": 0, "bytes": 0},
         "FW03_SANDBOX_TO_PROD_DROP": {"packets": 0, "bytes": 0},
         "FW99_ZERO_TRUST_DEFAULT_DROP": {"packets": 0, "bytes": 0},
+        "HQ_DB_LATERAL_DROP": {"packets": 0, "bytes": 0},
     }
     for line in ipt_out.splitlines():
         for label in counters:
@@ -111,31 +179,77 @@ def get_firewall_counters() -> dict:
 
 
 class TelemetryHandler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        client_ip = self.client_address[0]
-        if client_ip not in ALLOWED_CLIENT_IPS:
-            self.send_response(403)
-            self.end_headers()
-            self.wfile.write(b'{"error":"forbidden"}')
-            return
-
-        if self.path != "/telemetry":
-            self.send_response(404)
-            self.end_headers()
-            return
-
-        payload = {
-            "role": ROUTER_ROLE,
-            "ospf": get_ospf_status(),
-            "ipsec": get_ipsec_status(),
-            "firewall": get_firewall_counters(),
-        }
+    def _send_json(self, code: int, payload: dict) -> None:
         body = json.dumps(payload).encode("utf-8")
-        self.send_response(200)
+        self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_GET(self):
+        if self.client_address[0] not in ALLOWED_CLIENT_IPS:
+            self._send_json(403, {"error": "forbidden"})
+            return
+
+        if self.path != "/telemetry":
+            self._send_json(404, {"error": "not_found"})
+            return
+
+        payload = {
+            "role": ROUTER_ROLE,
+            "ha_role": HA_ROLE,
+            "iface_roles": get_iface_roles(),
+            "ospf": get_ospf_status(),
+            "bgp": get_bgp_status(),
+            "vrrp": get_vrrp_status(),
+            "ipsec": get_ipsec_status(),
+            "firewall": get_firewall_counters(),
+            "routing_table": run_cmd(["ip", "route", "show"]),
+        }
+        self._send_json(200, payload)
+
+    def do_POST(self):
+        if self.client_address[0] not in ALLOWED_CLIENT_IPS:
+            self._send_json(403, {"error": "forbidden"})
+            return
+
+        if ROUTER_ROLE != "branch":
+            self._send_json(400, {"error": "actions_only_supported_on_branch"})
+            return
+
+        if self.path == "/action/failover":
+            iface = find_ispa_iface()
+            if not iface:
+                self._send_json(500, {"error": "ispa_interface_not_found"})
+                return
+            subprocess.run(["ip", "link", "set", iface, "down"], check=False)
+            self._send_json(200, {"ok": True, "action": "failover", "interface": iface, "state": "down"})
+        elif self.path == "/action/restore":
+            iface = find_ispa_iface()
+            if not iface:
+                self._send_json(500, {"error": "ispa_interface_not_found"})
+                return
+            subprocess.run(["ip", "link", "set", iface, "up"], check=False)
+            self._send_json(200, {"ok": True, "action": "restore", "interface": iface, "state": "up"})
+        elif self.path == "/action/vrrp-failover":
+            subprocess.run(["killall", "-9", "keepalived"], check=False)
+            for vip in ("10.20.10.1/24", "10.20.20.1/24", "10.20.30.1/24", "10.20.40.1/24"):
+                iface_out = run_cmd(["ip", "-o", "-4", "addr", "show"])
+                for line in iface_out.splitlines():
+                    parts = line.split()
+                    if len(parts) >= 4 and parts[3] == vip:
+                        subprocess.run(["ip", "addr", "del", vip, "dev", parts[1]], check=False)
+            self._send_json(200, {"ok": True, "action": "vrrp-failover", "interface": "VRRP VIPs", "state": "standby"})
+        elif self.path == "/action/vrrp-restore":
+            subprocess.run(["keepalived", "-f", "/etc/keepalived/keepalived.conf", "-D", "-l"], check=False)
+            self._send_json(200, {"ok": True, "action": "vrrp-restore", "interface": "VRRP VIPs", "state": "master"})
+        elif self.path == "/action/lateral-probe":
+            # Send 2 real packets from Branch Staff IP (10.20.20.2) toward HQ Restricted DB (10.10.200.10)
+            subprocess.run(["ping", "-c", "2", "-W", "1", "-I", "10.20.20.2", "10.10.200.10"], check=False)
+            self._send_json(200, {"ok": True, "action": "lateral-probe", "target": "10.10.200.10"})
+        else:
+            self._send_json(404, {"error": "unknown_action"})
 
     def log_message(self, format, *args):
         return

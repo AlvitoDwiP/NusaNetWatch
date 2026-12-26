@@ -22,17 +22,19 @@ services:
     networks:
       hq_dc:
         ipv4_address: 10.10.100.1
+      hq_db:
+        ipv4_address: 10.10.200.1
       wan_isp_a:
         ipv4_address: 172.16.10.2
       wan_isp_b:
         ipv4_address: 172.16.20.2
     restart: unless-stopped
 
-  rtr-branch:
+  rtr-branch-1:
     build:
       context: ./gateway
-    container_name: nusanet-rtr-branch
-    hostname: rtr-branch
+    container_name: nusanet-rtr-branch-1
+    hostname: rtr-branch-1
     cap_add:
       - NET_ADMIN
       - NET_RAW
@@ -45,6 +47,7 @@ services:
       - net.ipv4.conf.default.rp_filter=0
     environment:
       - ROUTER_ROLE=branch
+      - HA_ROLE=MASTER
       - LOOPBACK_IP=10.254.0.2/32
     volumes:
       - ./gateway/branch:/etc/nusanet/config:ro
@@ -54,13 +57,78 @@ services:
       wan_isp_b:
         ipv4_address: 172.16.20.3
       vlan10_netops:
-        ipv4_address: 10.20.10.1
+        ipv4_address: 10.20.10.2
       vlan20_staff:
-        ipv4_address: 10.20.20.1
+        ipv4_address: 10.20.20.2
       vlan30_sandbox:
-        ipv4_address: 10.20.30.1
+        ipv4_address: 10.20.30.2
       vlan40_guest:
-        ipv4_address: 10.20.40.1
+        ipv4_address: 10.20.40.2
+    restart: unless-stopped
+
+  rtr-branch-2:
+    build:
+      context: ./gateway
+    container_name: nusanet-rtr-branch-2
+    hostname: rtr-branch-2
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.rp_filter=0
+      - net.ipv4.conf.default.rp_filter=0
+    environment:
+      - ROUTER_ROLE=branch
+      - HA_ROLE=BACKUP
+      - LOOPBACK_IP=10.254.0.3/32
+    volumes:
+      - ./gateway/branch-ha:/etc/nusanet/config:ro
+    networks:
+      wan_isp_a:
+        ipv4_address: 172.16.10.4
+      wan_isp_b:
+        ipv4_address: 172.16.20.4
+      vlan10_netops:
+        ipv4_address: 10.20.10.3
+      vlan20_staff:
+        ipv4_address: 10.20.20.3
+      vlan30_sandbox:
+        ipv4_address: 10.20.30.3
+      vlan40_guest:
+        ipv4_address: 10.20.40.3
+    restart: unless-stopped
+
+  rtr-branch-sby:
+    build:
+      context: ./gateway
+    container_name: nusanet-rtr-branch-sby
+    hostname: rtr-branch-sby
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.rp_filter=0
+      - net.ipv4.conf.default.rp_filter=0
+    environment:
+      - ROUTER_ROLE=branch-sby
+      - LOOPBACK_IP=10.254.0.4/32
+    volumes:
+      - ./gateway/branch-sby:/etc/nusanet/config:ro
+    networks:
+      wan_isp_a:
+        ipv4_address: 172.16.10.5
+      wan_isp_b:
+        ipv4_address: 172.16.20.5
+      sby_lan:
+        ipv4_address: 10.30.10.1
     restart: unless-stopped
 
   hq-payment-api:
@@ -81,6 +149,24 @@ services:
       - rtr-hq
     restart: unless-stopped
 
+  hq-ledger-db:
+    image: python:3.12-alpine
+    container_name: nusanet-hq-ledger-db
+    hostname: hq-ledger-db
+    cap_add:
+      - NET_ADMIN
+    volumes:
+      - ./services/payment_api.py:/app/payment_api.py:ro
+    command: >
+      sh -c "ip route add 10.0.0.0/8 via 10.10.200.1 &&
+             python3 /app/payment_api.py --role db --port 5432"
+    networks:
+      hq_db:
+        ipv4_address: 10.10.200.10
+    depends_on:
+      - rtr-hq
+    restart: unless-stopped
+
   app-sandbox:
     image: python:3.12-alpine
     container_name: nusanet-app-sandbox
@@ -96,7 +182,7 @@ services:
       vlan30_sandbox:
         ipv4_address: 10.20.30.30
     depends_on:
-      - rtr-branch
+      - rtr-branch-1
     restart: unless-stopped
 
   client-staff:
@@ -113,7 +199,7 @@ services:
       vlan20_staff:
         ipv4_address: 10.20.20.20
     depends_on:
-      - rtr-branch
+      - rtr-branch-1
     restart: unless-stopped
 
   client-guest:
@@ -130,7 +216,24 @@ services:
       vlan40_guest:
         ipv4_address: 10.20.40.40
     depends_on:
-      - rtr-branch
+      - rtr-branch-1
+    restart: unless-stopped
+
+  client-sby:
+    build:
+      context: ./client
+    container_name: nusanet-client-sby
+    hostname: client-sby
+    cap_add:
+      - NET_ADMIN
+    command: >
+      sh -c "ip route add 10.0.0.0/8 via 10.30.10.1 &&
+             tail -f /dev/null"
+    networks:
+      sby_lan:
+        ipv4_address: 10.30.10.20
+    depends_on:
+      - rtr-branch-sby
     restart: unless-stopped
 
   netwatch:
@@ -143,35 +246,43 @@ services:
     ports:
       - "8500:8500"
     environment:
-      - RTR_BRANCH_IP=10.20.10.1
+      - RTR_BRANCH_IP=10.20.10.2
+      - RTR_BRANCH2_IP=10.20.10.3
+      - RTR_SBY_IP=10.30.10.1
       - RTR_HQ_IP=10.10.100.1
       - PAYMENT_API_URL=http://10.10.100.10:8080/health
+      - LEDGER_DB_URL=http://10.10.200.10:5432/health
       - SNMP_COMMUNITY=nusapay-ro
       - POLL_INTERVAL_SEC=2
     networks:
       vlan10_netops:
         ipv4_address: 10.20.10.10
     depends_on:
-      - rtr-branch
+      - rtr-branch-1
+      - rtr-branch-2
+      - rtr-branch-sby
       - rtr-hq
       - hq-payment-api
+      - hq-ledger-db
     restart: unless-stopped
 
 networks:
   hq_dc:
-    internal: true
     ipam:
       config:
         - subnet: 10.10.100.0/24
           gateway: 10.10.100.254
+  hq_db:
+    ipam:
+      config:
+        - subnet: 10.10.200.0/24
+          gateway: 10.10.200.254
   wan_isp_a:
-    internal: true
     ipam:
       config:
         - subnet: 172.16.10.0/29
           gateway: 172.16.10.1
   wan_isp_b:
-    internal: true
     ipam:
       config:
         - subnet: 172.16.20.0/29
@@ -182,20 +293,22 @@ networks:
         - subnet: 10.20.10.0/24
           gateway: 10.20.10.254
   vlan20_staff:
-    internal: true
     ipam:
       config:
         - subnet: 10.20.20.0/24
           gateway: 10.20.20.254
   vlan30_sandbox:
-    internal: true
     ipam:
       config:
         - subnet: 10.20.30.0/24
           gateway: 10.20.30.254
   vlan40_guest:
-    internal: true
     ipam:
       config:
         - subnet: 10.20.40.0/24
           gateway: 10.20.40.254
+  sby_lan:
+    ipam:
+      config:
+        - subnet: 10.30.10.0/24
+          gateway: 10.30.10.254

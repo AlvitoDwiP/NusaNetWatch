@@ -4,6 +4,7 @@ RUN sed -i 's|https://cdn.alpinelinux.org|http://dl-cdn.alpinelinux.org|g; s|htt
     apk add --no-cache \
     frr \
     strongswan \
+    keepalived \
     net-snmp \
     net-snmp-tools \
     iptables \
@@ -14,7 +15,7 @@ RUN sed -i 's|https://cdn.alpinelinux.org|http://dl-cdn.alpinelinux.org|g; s|htt
     tcpdump \
     bash
 
-RUN mkdir -p /var/run/frr /var/log/frr /etc/swanctl/conf.d /etc/nusanet/config
+RUN mkdir -p /var/run/frr /var/log/frr /etc/swanctl/conf.d /etc/nusanet/config /etc/keepalived
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY telemetry_agent.py /usr/local/bin/telemetry_agent.py

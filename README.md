@@ -1,56 +1,72 @@
-# NusaNetWatch — Enterprise Multi-Site Network, IPSec Failover & SNMP Monitoring Lab
+# NusaNetWatch — Enterprise 3-Building HA Network, IPSec VPN & SNMP NOC Lab
 
-**NusaNetWatch** adalah laboratorium infrastruktur jaringan *multi-site* dan aplikasi pemantauan NOC (*Network Operations Center*) *real-time* menggunakan studi kasus **PT NusaPay Teknologi Finansial**.
+**NusaNetWatch** adalah laboratorium infrastruktur jaringan *multi-site* berarsitektur **High Availability (HA)** dan aplikasi pemantauan **Network Operations Center (NOC)** *real-time* menggunakan studi kasus **PT NusaPay Teknologi Finansial**.
 
-Seluruh *routing*, enkripsi VPN, pemblokiran firewall, dan pembacaan metrik SNMP berjalan di atas **paket jaringan nyata (100% live packets, tanpa data dummy/random)**.
+Seluruh *routing* (**eBGP + OSPF**), redundansi gateway (**VRRP**), enkripsi **IPSec IKEv2**, pemblokiran **Zone-Based Firewall**, dan pembacaan metrik **SNMPv2c** berjalan di atas **paket jaringan nyata (100% live packets, tanpa data dummy/random)**.
 
-## Arsitektur Jaringan
+---
+
+## Arsitektur 3 Gedung (Hub-and-Spoke Enterprise HA)
 
 ```text
-[HQ DATA CENTER - JAKARTA]                     [DUAL-WAN TRANSIT]                    [BRANCH OFFICE - NUSAPAY]
-Subnet: 10.10.100.0/24
-                                          ┌── ISP-A Primary (172.16.10.0/29) ──┐     ├── VLAN 10 NetOps  (10.20.10.0/24)
-┌──────────────────────┐   ┌──────────┐   │   OSPF Cost: 10 (1s/3s timers)     │     │   └─ NusaNetWatch (10.20.10.10:8500)
-│ Core Payment API     ├───┤  rtr-hq  ├───┤                                    ├───┐ │
-│ 10.10.100.10:8080    │   │ Lo: .0.1 │   │   ========= IPSec IKEv2 =========  │   ├─┤ rtr-branch (FRR + Firewall + SNMP)
-└──────────────────────┘   └──────────┘   │   Loopback Overlay: 10.254.0.1/2   │   │ │   Lo: 10.254.0.2
-                                          └── ISP-B Backup  (172.16.20.0/29) ──┘     ├── VLAN 20 Staff   (10.20.20.0/24)
-                                              OSPF Cost: 100                         ├── VLAN 30 Sandbox (10.20.30.0/24)
-                                                                                     └── VLAN 40 Guest   (10.20.40.0/24)
+[GEDUNG 1: HQ JAKARTA — AS 65001 (HUB)]           [DUAL-ISP BGP + OSPF]         [GEDUNG 2: CABANG 1 — AS 65002 (VRRP HA)]
+                                                                                ├── rtr-branch-1 (VRRP MASTER, VIP .1)
+┌──────────────────────┐                                                        ├── rtr-branch-2 (VRRP BACKUP)
+│ HQ Payment API (T-2) ├──┐   ┌──────────┐    ┌── ISP-A AS65100 (Cost 10)  ──┬──┤   ├─ VLAN 10 NetOps  (10.20.10.10:8500)
+│ 10.10.100.10:8080    │  ├───┤  rtr-hq  ├────┤                              │  │   ├─ VLAN 20 Staff   (10.20.20.20)
+└──────────────────────┘  │   │ Lo: .0.1 │    │   === IPSec IKEv2 AES256 === │  │   ├─ VLAN 30 Sandbox (10.20.30.30)
+┌──────────────────────┐  │   └────┬─────┘    │                              │  │   └─ VLAN 40 Guest   (10.20.40.40 BLOCKED)
+│ Ledger DB (Tier-3)   ├──┘        │          └── ISP-B AS65200 (Cost 100) ──┼──┘
+│ 10.10.200.10:5432    │           │                                         │  [GEDUNG 3: CABANG 2 SURABAYA — AS 65003]
+└──────────────────────┘           └────── IPSec Tunnel #2 (hq-sby) ─────────┴── rtr-branch-sby (Lo: 10.254.0.4)
+                                                                                    └─ SBY Ops LAN (10.30.10.20)
 ```
 
 ## Fitur Utama
-- **Site-to-Site IPSec VPN (IKEv2):** StrongSwan (`kernel-libipsec`) di atas IP Loopback OSPF (`10.254.0.1` ↔ `10.254.0.2`).
-- **Dual-ISP OSPF Auto-Failover (`< 5 detik`):** Jalur utama `ISP-A` (cost 10) dan cadangan `ISP-B` (cost 100) dengan timer cepat (`hello 1s / dead 3s`).
-- **Zero-Trust VLAN & Stateful Firewall:** Isolasi ketat `VLAN 40 (Guest)` dan `VLAN 30 (Sandbox)` dari `HQ Production DC` dengan pencatat *packet/byte drop counters*.
-- **Dashboard NOC `NusaNetWatch` (FastAPI + SNMPv2c):** Polling setiap 2 detik untuk throughput interface, status OSPF/IPSec, *latency* ke `HQ Payment API`, log insiden otomatis, serta ekspor **CSV** dan **Print PDF SLA Report**.
-- **Cisco Packet Tracer Blueprint:** Konfigurasi lengkap Switch L2 (`2960`) & Router L3 (`2911/4321`) di folder [`cisco-packet-tracer/`](cisco-packet-tracer/PACKET_TRACER_GUIDE.md).
 
-## Quick Start
+- **Dual-Homed eBGP + OSPF Area 0 (`< 5 detik` Failover):** `rtr-hq` (`AS 65001`), Cabang 1 (`AS 65002`), dan Cabang 2 Surabaya (`AS 65003`) menjalankan BGP + OSPF di atas Dual-ISP (`ISP-A` utama, `ISP-B` cadangan).
+- **Branch Gateway Redundancy (`VRRP` via `keepalived`):** `rtr-branch-1` (`MASTER`) dan `rtr-branch-2` (`BACKUP`) berbagi Virtual IP `.1` pada 4 VLAN untuk mencegah *Single Point of Failure*.
+- **Hub-and-Spoke IPSec VPN (IKEv2 `AES-256-SHA256`):** StrongSwan (`kernel-libipsec`) membangun terowongan terenkripsi di atas Loopback OSPF/BGP (`hq-branch`, `hq-branch-ha`, dan `hq-sby`).
+- **3-Tier HQ & Zero-Trust VLAN Firewall (`iptables`):**
+  - Isolasi ketat `VLAN 40 (Guest)` & `VLAN 30 (Sandbox)` dari HQ (`FW-02`, `FW-03`).
+  - Proteksi **Ledger DB (`10.10.200.10:5432`)** di HQ agar hanya dapat diakses dari App Tier, memblokir *lateral movement* dari cabang (`HQ_DB_LATERAL_DROP`).
+- **Dashboard NOC Interaktif `NusaNetWatch` (`localhost:8500`):**
+  - **Peta Jaringan 3D Interaktif** untuk 3 gedung dengan aliran paket *live*, legenda garis, dan **Segment Inspector (`1 of 12`)**.
+  - **Kendali Operator Langsung dari Browser:** Putus/Sambungkan `ISP-A`, Uji Failover `VRRP`, Uji Serangan ke Database, dan Cek Koneksi Pusat.
+  - **Bilingual Toggle (`EN` / `ID`)**, grafik *latency* RTT (`Min / Avg / Max`), *Live Router CLI* (`BGP`, `OSPF`, `IPSec`, `Routing`), serta ekspor **CSV** & **Cetak Laporan PDF**.
+- **Cisco Packet Tracer Blueprint:** Konfigurasi Switch L2 (`Catalyst 2960`) & Router L3 (`ISR 2911/4321`) tersedia di [`cisco-packet-tracer/`](cisco-packet-tracer/PACKET_TRACER_GUIDE.md).
+
+---
+
+## Cara Menjalankan (Quick Start)
 
 ```bash
-# 1. Jalankan seluruh lab (7 containers)
+# 1. Build & jalankan seluruh 11 container (3 gedung)
 docker compose up -d --build
 
 # 2. Buka NOC Dashboard di browser
 open http://localhost:8500
 ```
 
-## Uji Coba & Verifikasi (`lab-ctl.sh`)
+## Uji Coba & Verifikasi CLI (`lab-ctl.sh`)
 
 ```bash
-# Cek status OSPF, IPSec SA, dan Firewall counters
+# Cek ringkasan BGP, OSPF, status VRRP Master/Backup, IPSec SA, & Firewall
 ./scripts/lab-ctl.sh status
 
-# Uji isolasi VLAN (Guest & Sandbox harus terblokir, Staff 200 OK)
+# Uji isolasi Zero-Trust (Guest, Sandbox, & akses ilegal ke Ledger DB)
 ./scripts/lab-ctl.sh security-test
 
-# Uji putus ISP-A (OSPF pindah ke ISP-B < 5 detik, koneksi Staff tetap jalan)
+# Uji failover jalur utama ISP-A -> ISP-B dan pemulihannya
 ./scripts/lab-ctl.sh failover-test
-
-# Pulihkan ISP-A
 ./scripts/lab-ctl.sh restore-isp
 
 # Masuk ke CLI router gaya Cisco (FRRouting vtysh)
-./scripts/lab-ctl.sh cisco-cli branch
+./scripts/lab-ctl.sh cisco-cli branch-1
+./scripts/lab-ctl.sh cisco-cli hq
 ```
+
+## Dokumentasi Tambahan
+- [Network SOP & Troubleshooting Runbook](docs/NETWORK_SOP_AND_RUNBOOK.md)
+- [Panduan Perakitan Cisco Packet Tracer](cisco-packet-tracer/PACKET_TRACER_GUIDE.md)
+- [CV & Portfolio Highlights](docs/CV_PORTFOLIO_HIGHLIGHTS.md)
