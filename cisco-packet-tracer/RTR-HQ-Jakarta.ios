@@ -1,0 +1,78 @@
+! ============================================================================
+! NusaPay HQ Jakarta - Cisco ISR 2911/4321 Core Router
+! File: RTR-HQ-Jakarta.ios
+! ============================================================================
+enable
+configure terminal
+hostname RTR-HQ-Jakarta
+no ip domain-lookup
+
+interface Loopback0
+ ip address 10.254.0.1 255.255.255.255
+exit
+
+interface GigabitEthernet0/0
+ description HQ_DataCenter_VLAN100
+ ip address 10.10.100.1 255.255.255.0
+ no shutdown
+exit
+
+interface GigabitEthernet0/1
+ description WAN_ISP_A_Primary
+ ip address 172.16.10.2 255.255.255.248
+ ip ospf cost 10
+ ip ospf hello-interval 1
+ ip ospf dead-interval 3
+ crypto map CMAP-NUSAPAY
+ no shutdown
+exit
+
+interface GigabitEthernet0/2
+ description WAN_ISP_B_Backup
+ ip address 172.16.20.2 255.255.255.248
+ ip ospf cost 100
+ ip ospf hello-interval 1
+ ip ospf dead-interval 3
+ crypto map CMAP-NUSAPAY
+ no shutdown
+exit
+
+router ospf 1
+ router-id 10.254.0.1
+ passive-interface default
+ no passive-interface GigabitEthernet0/1
+ no passive-interface GigabitEthernet0/2
+ network 10.254.0.1 0.0.0.0 area 0
+ network 172.16.10.0 0.0.0.7 area 0
+ network 172.16.20.0 0.0.0.7 area 0
+exit
+
+! --- IPSec Site-to-Site VPN (IKEv1 ISAKMP for Packet Tracer) ---
+crypto isakmp policy 10
+ encr aes 256
+ hash sha256
+ authentication pre-share
+ group 14
+ lifetime 86400
+exit
+
+crypto isakmp key NusaPay-IPSec-Key-2026 address 10.254.0.2
+
+crypto ipsec transform-set TSET-NUSAPAY esp-aes 256 esp-sha-hmac
+ mode tunnel
+exit
+
+ip access-list extended ACL-IPSEC-TRAFFIC
+ permit ip 10.10.100.0 0.0.0.255 10.20.0.0 0.0.255.255
+exit
+
+crypto map CMAP-NUSAPAY 10 ipsec-isakmp
+ set peer 10.254.0.2
+ set transform-set TSET-NUSAPAY
+ match address ACL-IPSEC-TRAFFIC
+exit
+
+snmp-server community nusapay-ro RO
+
+end
+write memory

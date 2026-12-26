@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NusaNetWatch — NusaPay Network Operations Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --green: #059669;
+      --green-bg: #ecfdf5;
+      --amber: #d97706;
+      --amber-bg: #fffbeb;
+      --red: #dc2626;
+      --red-bg: #fef2f2;
+      --blue: #2563eb;
+      --blue-bg: #eff6ff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 20px;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .container { max-width: 1360px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+    /* Header */
+    .header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { font-size: 12px; color: var(--muted); }
+    .header-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .pill.healthy { background: var(--green-bg); color: var(--green); border-color: #a7f3d0; }
+    .pill.failover { background: var(--amber-bg); color: var(--amber); border-color: #fde68a; }
+    .pill.critical { background: var(--red-bg); color: var(--red); border-color: #fecaca; }
+    .pill.neutral { background: var(--bg); color: var(--text); border-color: var(--border); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+    .btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn:hover { background: #f1f5f9; }
+    .btn-primary { background: var(--text); color: #fff; border-color: var(--text); }
+    .btn-primary:hover { background: #1e293b; }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .card-title { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .kpi-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; }
+    .kpi-value { font-size: 22px; font-weight: 700; margin-top: 4px; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* 2-col grid */
+    .grid-2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    /* Tables */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; }
+    tr:last-child td { border-bottom: none; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge-up { background: var(--green-bg); color: var(--green); }
+    .badge-warn { background: var(--amber-bg); color: var(--amber); }
+    .badge-down { background: var(--red-bg); color: var(--red); }
+    .badge-info { background: var(--blue-bg); color: var(--blue); }
+
+    .fw-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .fw-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fcfcfd;
+    }
+    .fw-name { font-size: 13px; font-weight: 600; }
+    .fw-desc { font-size: 12px; color: var(--muted); }
+    .fw-count { font-size: 16px; font-weight: 700; color: var(--red); text-align: right; }
+
+    .topology-wrap { width: 100%; overflow-x: auto; }
+    svg text { font-family: 'Inter', sans-serif; }
+    svg text.mono { font-family: 'JetBrains Mono', monospace; }
+
+    .chart-box {
+      margin-top: 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fcfcfd;
+    }
+
+    @media print {
+      body { background: #fff; padding: 0; }
+      .no-print { display: none !important; }
+      .card, .kpi-box, .header { border-color: #cbd5e1; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Row 1: Top Header -->
+    <header class="header">
+      <div class="brand">
+        <h1>NusaNetWatch &bull; NusaPay Network Operations</h1>
+        <p class="mono">VLAN 10 NetOps (10.20.10.10) &bull; Last Poll: <span id="last-poll">--</span></p>
+      </div>
+      <div class="header-right">
+        <span id="global-pill" class="pill neutral"><span class="dot"></span> <span id="global-text">LOADING</span></span>
+        <span class="pill neutral mono">Session SLA: <strong id="sla-pct">100.0%</strong></span>
+        <a href="/api/export/csv" class="btn no-print">Export CSV</a>
+        <button onclick="window.print()" class="btn btn-primary no-print">Print SLA Report</button>
+      </div>
+    </header>
+
+    <!-- KPI Strip -->
+    <section class="kpi-grid">
+      <div class="kpi-box">
+        <div class="kpi-label">Active WAN Path (OSPF)</div>
+        <div class="kpi-value" id="kpi-wan">--</div>
+        <div class="kpi-sub mono" id="kpi-wan-hop">Next-Hop: --</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-label">IPSec IKEv2 Tunnel</div>
+        <div class="kpi-value" id="kpi-ipsec">--</div>
+        <div class="kpi-sub mono" id="kpi-ipsec-bytes">TX: 0 B | RX: 0 B</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-label">HQ Payment API (10.10.100.10)</div>
+        <div class="kpi-value" id="kpi-api">--</div>
+        <div class="kpi-sub mono" id="kpi-rtt">RTT: -- ms | Loss: --%</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-label">Total Firewall Drops</div>
+        <div class="kpi-value mono" style="color: var(--red);" id="kpi-drops">0</div>
+        <div class="kpi-sub">Guest &amp; Sandbox Zero-Trust Blocks</div>
+      </div>
+    </section>
+
+    <!-- Row 2: Live Topology SVG -->
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">Live Multi-Site Topology &amp; Failover Path</span>
+        <span class="mono" style="font-size: 12px; color: var(--muted);">Loopback Overlay: 10.254.0.1 &harr; 10.254.0.2</span>
+      </div>
+      <div class="topology-wrap">
+        <svg viewBox="0 0 1100 220" width="100%" height="210">
+          <!-- WAN Paths -->
+          <line id="line-ispa" x1="250" y1="70" x2="620" y2="70" stroke="#059669" stroke-width="4" />
+          <line id="line-ispb" x1="250" y1="150" x2="620" y2="150" stroke="#cbd5e1" stroke-width="3" stroke-dasharray="6,5" />
+          <line id="line-ipsec" x1="250" y1="110" x2="620" y2="110" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="4,3" />
+
+          <!-- HQ Link -->
+          <line x1="115" y1="110" x2="185" y2="110" stroke="#475569" stroke-width="2.5" />
+
+          <!-- Branch VLAN Links -->
+          <line x1="710" y1="110" x2="840" y2="35" stroke="#475569" stroke-width="2" />
+          <line x1="710" y1="110" x2="840" y2="85" stroke="#475569" stroke-width="2" />
+          <line x1="710" y1="110" x2="840" y2="135" stroke="#d97706" stroke-width="2" />
+          <line x1="710" y1="110" x2="840" y2="185" stroke="#dc2626" stroke-width="2" />
+
+          <!-- HQ Payment API -->
+          <rect x="15" y="75" width="110" height="70" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5" />
+          <text x="70" y="103" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">HQ Payment API</text>
+          <text x="70" y="122" text-anchor="middle" font-size="11" class="mono" fill="#64748b">10.10.100.10</text>
+
+          <!-- rtr-hq -->
+          <rect x="180" y="60" width="90" height="100" rx="8" fill="#f8fafc" stroke="#0f172a" stroke-width="2" />
+          <text x="225" y="102" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">rtr-hq</text>
+          <text x="225" y="120" text-anchor="middle" font-size="10" class="mono" fill="#64748b">Lo: .0.1</text>
+
+          <!-- WAN Labels -->
+          <rect x="365" y="54" width="140" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" />
+          <text x="435" y="70" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">ISP-A Primary (Cost 10)</text>
+
+          <rect x="365" y="98" width="140" height="22" rx="4" fill="#eff6ff" stroke="#93c5fd" />
+          <text id="svg-ipsec-label" x="435" y="113" text-anchor="middle" font-size="10" font-weight="700" fill="#2563eb">IPSec IKEv2 Tunnel</text>
+
+          <rect x="365" y="138" width="140" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" />
+          <text x="435" y="154" text-anchor="middle" font-size="11" font-weight="600" fill="#64748b">ISP-B Backup (Cost 100)</text>
+
+          <!-- rtr-branch -->
+          <rect x="615" y="60" width="100" height="100" rx="8" fill="#f8fafc" stroke="#0f172a" stroke-width="2" />
+          <text x="665" y="100" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">rtr-branch</text>
+          <text x="665" y="117" text-anchor="middle" font-size="10" class="mono" fill="#64748b">FRR + iptables</text>
+
+          <!-- Branch VLANs -->
+          <rect x="840" y="15" width="240" height="36" rx="6" fill="#ecfdf5" stroke="#059669" />
+          <text x="852" y="37" font-size="11" font-weight="600" fill="#065f46">VLAN 10 NetOps &bull; 10.20.10.10</text>
+
+          <rect x="840" y="65" width="240" height="36" rx="6" fill="#eff6ff" stroke="#2563eb" />
+          <text x="852" y="87" font-size="11" font-weight="600" fill="#1e40af">VLAN 20 Staff &bull; 10.20.20.20</text>
+
+          <rect x="840" y="115" width="240" height="36" rx="6" fill="#fffbeb" stroke="#d97706" />
+          <text x="852" y="137" font-size="11" font-weight="600" fill="#92400e">VLAN 30 Sandbox &bull; 10.20.30.30</text>
+
+          <rect x="840" y="165" width="240" height="36" rx="6" fill="#fef2f2" stroke="#dc2626" />
+          <text x="852" y="187" font-size="11" font-weight="600" fill="#991b1b">VLAN 40 Guest &bull; 10.20.40.40 (BLOCKED)</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Row 3: 2-Column Telemetry Grid -->
+    <section class="grid-2">
+      <!-- Left: SNMP Interfaces -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">SNMPv2c Router Interfaces &amp; Throughput</span>
+          <span class="mono" style="font-size: 12px; color: var(--muted);">Poll: 2s</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Router</th>
+              <th>Interface</th>
+              <th>State</th>
+              <th>RX (kbps)</th>
+              <th>TX (kbps)</th>
+            </tr>
+          </thead>
+          <tbody id="iface-tbody">
+            <tr><td colspan="5" style="color: var(--muted);">Waiting for SNMP telemetry...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Right: Firewall & Latency -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Firewall Drop Audit &amp; SLA Latency</span>
+        </div>
+        <div class="fw-grid">
+          <div class="fw-row">
+            <div>
+              <div class="fw-name">FW-02 &bull; Guest Breach Attempt</div>
+              <div class="fw-desc mono">VLAN 40 (10.20.40.0/24) &rarr; Internal/HQ</div>
+            </div>
+            <div class="fw-count mono" id="fw02-count">0 pkts</div>
+          </div>
+          <div class="fw-row">
+            <div>
+              <div class="fw-name">FW-03 &bull; Sandbox-to-Prod Block</div>
+              <div class="fw-desc mono">VLAN 30 (10.20.30.0/24) &rarr; HQ DC</div>
+            </div>
+            <div class="fw-count mono" id="fw03-count">0 pkts</div>
+          </div>
+          <div class="fw-row">
+            <div>
+              <div class="fw-name">FW-99 &bull; Zero-Trust Default Deny</div>
+              <div class="fw-desc mono">Unauthorized Inter-VLAN Traffic</div>
+            </div>
+            <div class="fw-count mono" id="fw99-count">0 pkts</div>
+          </div>
+        </div>
+
+        <div class="chart-box">
+          <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
+            <span style="font-weight:600; color:var(--muted);">HQ RTT Latency Trend (ms)</span>
+            <span class="mono" id="chart-latest-rtt">-- ms</span>
+          </div>
+          <svg id="rtt-chart" viewBox="0 0 420 75" width="100%" height="75"></svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- Row 4: Incident & Failover Timeline -->
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">Automated Incident &amp; Failover Timeline</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Severity</th>
+            <th>Category</th>
+            <th>RTO</th>
+            <th>Event Details</th>
+          </tr>
+        </thead>
+        <tbody id="incident-tbody">
+          <tr><td colspan="5" style="color: var(--muted);">No incidents recorded yet.</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    function fmtBytes(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / 1048576).toFixed(2) + ' MB';
+    }
+
+    function renderChart(history) {
+      const svg = document.getElementById('rtt-chart');
+      if (!history || history.length < 2) {
+        svg.innerHTML = '<text x="10" y="40" font-size="11" fill="#94a3b8">Collecting latency samples...</text>';
+        return;
+      }
+      const w = 420, h = 75, pad = 6;
+      const vals = history.map(d => d.rtt_ms || 0);
+      const maxVal = Math.max(...vals, 5);
+      const pts = vals.map((v, i) => {
+        const x = pad + (i / (vals.length - 1)) * (w - pad * 2);
+        const y = h - pad - (v / maxVal) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      svg.innerHTML = `
+        <polyline fill="none" stroke="#2563eb" stroke-width="2" points="${pts}" />
+      `;
+    }
+
+    async function refresh() {
+      try {
+        const res = await fetch('/api/metrics');
+        const data = await res.json();
+
+        document.getElementById('last-poll').textContent = data.timestamp;
+        document.getElementById('sla-pct').textContent = data.sla_percent.toFixed(2) + '%';
+
+        const pill = document.getElementById('global-pill');
+        const gText = document.getElementById('global-text');
+        pill.className = 'pill ' + (data.global_status === 'HEALTHY' ? 'healthy' : data.global_status === 'FAILOVER' ? 'failover' : 'critical');
+        gText.textContent = data.global_status;
+
+        // WAN KPI & SVG
+        const activePath = data.wan.active_path || 'DOWN';
+        const kpiWan = document.getElementById('kpi-wan');
+        kpiWan.textContent = activePath;
+        kpiWan.style.color = activePath.includes('ISP-A') ? 'var(--green)' : activePath.includes('ISP-B') ? 'var(--amber)' : 'var(--red)';
+        document.getElementById('kpi-wan-hop').textContent = 'Next-Hop: ' + (data.wan.next_hop || 'None');
+
+        const lineA = document.getElementById('line-ispa');
+        const lineB = document.getElementById('line-ispb');
+        if (activePath.includes('ISP-A')) {
+          lineA.setAttribute('stroke', '#059669'); lineA.setAttribute('stroke-width', '4'); lineA.removeAttribute('stroke-dasharray');
+          lineB.setAttribute('stroke', '#cbd5e1'); lineB.setAttribute('stroke-width', '2.5'); lineB.setAttribute('stroke-dasharray', '6,5');
+        } else if (activePath.includes('ISP-B')) {
+          lineA.setAttribute('stroke', '#dc2626'); lineA.setAttribute('stroke-width', '2.5'); lineA.setAttribute('stroke-dasharray', '4,4');
+          lineB.setAttribute('stroke', '#d97706'); lineB.setAttribute('stroke-width', '4'); lineB.removeAttribute('stroke-dasharray');
+        } else {
+          lineA.setAttribute('stroke', '#dc2626'); lineB.setAttribute('stroke', '#dc2626');
+        }
+
+        // IPSec KPI
+        const ipsecUp = data.ipsec.status === 'ESTABLISHED';
+        const kpiIpsec = document.getElementById('kpi-ipsec');
+        kpiIpsec.textContent = data.ipsec.status;
+        kpiIpsec.style.color = ipsecUp ? 'var(--green)' : 'var(--red)';
+        document.getElementById('kpi-ipsec-bytes').textContent = `TX: ${fmtBytes(data.ipsec.bytes_out)} | RX: ${fmtBytes(data.ipsec.bytes_in)}`;
+        document.getElementById('line-ipsec').setAttribute('stroke', ipsecUp ? '#2563eb' : '#dc2626');
+
+        // Probe KPI
+        const apiOk = data.probe.payment_api_status === 'OK';
+        const kpiApi = document.getElementById('kpi-api');
+        kpiApi.textContent = apiOk ? '200 OK' : data.probe.payment_api_status;
+        kpiApi.style.color = apiOk ? 'var(--green)' : 'var(--red)';
+        const rttTxt = data.probe.rtt_ms !== null ? data.probe.rtt_ms + ' ms' : '-- ms';
+        document.getElementById('kpi-rtt').textContent = `RTT: ${rttTxt} | Loss: ${data.probe.packet_loss_pct}%`;
+        document.getElementById('chart-latest-rtt').textContent = rttTxt;
+
+        // Firewall
+        const fw = data.firewall || {};
+        const p02 = (fw.FW02_GUEST_TO_INTERNAL_DROP || {}).packets || 0;
+        const p03 = (fw.FW03_SANDBOX_TO_PROD_DROP || {}).packets || 0;
+        const p99 = (fw.FW99_ZERO_TRUST_DEFAULT_DROP || {}).packets || 0;
+        document.getElementById('fw02-count').textContent = `${p02} pkts`;
+        document.getElementById('fw03-count').textContent = `${p03} pkts`;
+        document.getElementById('fw99-count').textContent = `${p99} pkts`;
+        document.getElementById('kpi-drops').textContent = p02 + p03 + p99;
+
+        // SNMP Interface Table
+        const rows = [];
+        for (const [rName, rData] of Object.entries(data.routers || {})) {
+          for (const iface of (rData.interfaces || [])) {
+            const stCls = iface.status === 'UP' ? 'badge-up' : 'badge-down';
+            rows.push(`
+              <tr>
+                <td class="mono"><strong>${rName}</strong></td>
+                <td class="mono">${iface.name}</td>
+                <td><span class="badge ${stCls}">${iface.status}</span></td>
+                <td class="mono">${iface.rx_kbps.toFixed(2)}</td>
+                <td class="mono">${iface.tx_kbps.toFixed(2)}</td>
+              </tr>
+            `);
+          }
+        }
+        document.getElementById('iface-tbody').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="5">No SNMP data</td></tr>';
+
+        // Incidents
+        const incRows = (data.incidents || []).slice(0, 15).map(inc => {
+          const cls = inc.severity === 'RESOLVED' ? 'badge-up'
+            : inc.severity === 'WARNING' ? 'badge-warn'
+            : (inc.severity === 'CRITICAL' || inc.severity === 'SECURITY') ? 'badge-down'
+            : 'badge-info';
+          return `
+            <tr>
+              <td class="mono">${inc.timestamp}</td>
+              <td><span class="badge ${cls}">${inc.severity}</span></td>
+              <td class="mono">${inc.category}</td>
+              <td class="mono">${inc.rto_sec !== null ? inc.rto_sec + 's' : '-'}</td>
+              <td>${inc.message}</td>
+            </tr>
+          `;
+        });
+        document.getElementById('incident-tbody').innerHTML = incRows.length ? incRows.join('') : '<tr><td colspan="5">No incidents</td></tr>';
+
+        renderChart(data.latency_history);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    refresh();
+    setInterval(refresh, 2000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+! ============================================================================
+! NusaPay Branch Office - Cisco Catalyst 2960 Core Switch
+! File: SW-Core-Branch.ios
+! ============================================================================
+enable
+configure terminal
+hostname SW-Core-Branch
+no ip domain-lookup
+
+! --- Create VLANs ---
+vlan 10
+ name NetOps
+vlan 20
+ name Staff
+vlan 30
+ name App_Sandbox
+vlan 40
+ name Guest_WiFi
+exit
+
+! --- 802.1Q Trunk Uplink to RTR-Edge-Branch ---
+interface GigabitEthernet0/1
+ description Uplink_to_RTR-Edge-Branch
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20,30,40
+ no shutdown
+exit
+
+! --- VLAN 10: NetOps Monitoring Server ---
+interface FastEthernet0/1
+ description NetOps_NusaNetWatch
+ switchport mode access
+ switchport access vlan 10
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security violation restrict
+ no shutdown
+exit
+
+! --- VLAN 20: Staff FinOps Workstations ---
+interface range FastEthernet0/2 - 8
+ description Staff_FinOps_Ports
+ switchport mode access
+ switchport access vlan 20
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security violation restrict
+ no shutdown
+exit
+
+! --- VLAN 30: App Sandbox Staging ---
+interface range FastEthernet0/9 - 12
+ description App_Sandbox_Ports
+ switchport mode access
+ switchport access vlan 30
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+exit
+
+! --- VLAN 40: Guest WiFi Access Point ---
+interface range FastEthernet0/13 - 16
+ description Guest_WiFi_Ports
+ switchport mode access
+ switchport access vlan 40
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+exit
+
+! --- Shutdown Unused Ports ---
+interface range FastEthernet0/17 - 24
+ shutdown
+exit
+
+end
+write memory

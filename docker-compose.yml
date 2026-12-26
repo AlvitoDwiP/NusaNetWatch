@@ -1,0 +1,201 @@
+services:
+  rtr-hq:
+    build:
+      context: ./gateway
+    container_name: nusanet-rtr-hq
+    hostname: rtr-hq
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.rp_filter=0
+      - net.ipv4.conf.default.rp_filter=0
+    environment:
+      - ROUTER_ROLE=hq
+      - LOOPBACK_IP=10.254.0.1/32
+    volumes:
+      - ./gateway/hq:/etc/nusanet/config:ro
+    networks:
+      hq_dc:
+        ipv4_address: 10.10.100.1
+      wan_isp_a:
+        ipv4_address: 172.16.10.2
+      wan_isp_b:
+        ipv4_address: 172.16.20.2
+    restart: unless-stopped
+
+  rtr-branch:
+    build:
+      context: ./gateway
+    container_name: nusanet-rtr-branch
+    hostname: rtr-branch
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.rp_filter=0
+      - net.ipv4.conf.default.rp_filter=0
+    environment:
+      - ROUTER_ROLE=branch
+      - LOOPBACK_IP=10.254.0.2/32
+    volumes:
+      - ./gateway/branch:/etc/nusanet/config:ro
+    networks:
+      wan_isp_a:
+        ipv4_address: 172.16.10.3
+      wan_isp_b:
+        ipv4_address: 172.16.20.3
+      vlan10_netops:
+        ipv4_address: 10.20.10.1
+      vlan20_staff:
+        ipv4_address: 10.20.20.1
+      vlan30_sandbox:
+        ipv4_address: 10.20.30.1
+      vlan40_guest:
+        ipv4_address: 10.20.40.1
+    restart: unless-stopped
+
+  hq-payment-api:
+    image: python:3.12-alpine
+    container_name: nusanet-hq-payment-api
+    hostname: hq-payment-api
+    cap_add:
+      - NET_ADMIN
+    volumes:
+      - ./services/payment_api.py:/app/payment_api.py:ro
+    command: >
+      sh -c "ip route add 10.0.0.0/8 via 10.10.100.1 &&
+             python3 /app/payment_api.py --role hq --port 8080"
+    networks:
+      hq_dc:
+        ipv4_address: 10.10.100.10
+    depends_on:
+      - rtr-hq
+    restart: unless-stopped
+
+  app-sandbox:
+    image: python:3.12-alpine
+    container_name: nusanet-app-sandbox
+    hostname: app-sandbox
+    cap_add:
+      - NET_ADMIN
+    volumes:
+      - ./services/payment_api.py:/app/payment_api.py:ro
+    command: >
+      sh -c "ip route add 10.0.0.0/8 via 10.20.30.1 &&
+             python3 /app/payment_api.py --role sandbox --port 8080"
+    networks:
+      vlan30_sandbox:
+        ipv4_address: 10.20.30.30
+    depends_on:
+      - rtr-branch
+    restart: unless-stopped
+
+  client-staff:
+    build:
+      context: ./client
+    container_name: nusanet-client-staff
+    hostname: client-staff
+    cap_add:
+      - NET_ADMIN
+    command: >
+      sh -c "ip route add 10.0.0.0/8 via 10.20.20.1 &&
+             tail -f /dev/null"
+    networks:
+      vlan20_staff:
+        ipv4_address: 10.20.20.20
+    depends_on:
+      - rtr-branch
+    restart: unless-stopped
+
+  client-guest:
+    build:
+      context: ./client
+    container_name: nusanet-client-guest
+    hostname: client-guest
+    cap_add:
+      - NET_ADMIN
+    command: >
+      sh -c "ip route add 10.0.0.0/8 via 10.20.40.1 &&
+             tail -f /dev/null"
+    networks:
+      vlan40_guest:
+        ipv4_address: 10.20.40.40
+    depends_on:
+      - rtr-branch
+    restart: unless-stopped
+
+  netwatch:
+    build:
+      context: ./netwatch
+    container_name: nusanet-netwatch
+    hostname: netwatch
+    cap_add:
+      - NET_ADMIN
+    ports:
+      - "8500:8500"
+    environment:
+      - RTR_BRANCH_IP=10.20.10.1
+      - RTR_HQ_IP=10.10.100.1
+      - PAYMENT_API_URL=http://10.10.100.10:8080/health
+      - SNMP_COMMUNITY=nusapay-ro
+      - POLL_INTERVAL_SEC=2
+    networks:
+      vlan10_netops:
+        ipv4_address: 10.20.10.10
+    depends_on:
+      - rtr-branch
+      - rtr-hq
+      - hq-payment-api
+    restart: unless-stopped
+
+networks:
+  hq_dc:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.10.100.0/24
+          gateway: 10.10.100.254
+  wan_isp_a:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.16.10.0/29
+          gateway: 172.16.10.1
+  wan_isp_b:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.16.20.0/29
+          gateway: 172.16.20.1
+  vlan10_netops:
+    ipam:
+      config:
+        - subnet: 10.20.10.0/24
+          gateway: 10.20.10.254
+  vlan20_staff:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.20.20.0/24
+          gateway: 10.20.20.254
+  vlan30_sandbox:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.20.30.0/24
+          gateway: 10.20.30.254
+  vlan40_guest:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.20.40.0/24
+          gateway: 10.20.40.254
