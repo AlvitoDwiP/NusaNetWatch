@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NusaNetWatch — Interactive NOC UI Preview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f4f6f8; --surface: #ffffff; --surface-alt: #f8fafc; --border: #dce3ea;
+      --ocean: #0b4f71; --ocean-mid: #136f99; --cyan: #0095c8; --cyan-soft: #e6f5fb;
+      --text: #0f293a; --muted: #5c768a; --green: #059669; --green-bg: #ecfdf5;
+      --amber: #d97706; --amber-bg: #fffbeb; --red: #dc2626; --red-bg: #fef2f2;
+      --shadow-3d: 0 2px 4px rgba(11, 79, 113, 0.05), 0 8px 20px rgba(11, 79, 113, 0.07);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; min-height: 100vh; display: flex; flex-direction: column; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+    .preview-banner {
+      background: #0b4f71; color: #e0f2fe; font-size: 11.5px; padding: 6px 20px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .preview-banner a { color: #7dd3fc; font-weight: 600; text-decoration: underline; }
+
+    .topbar {
+      background: var(--surface); border-bottom: 1px solid var(--border); padding: 10px 20px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      box-shadow: 0 1px 4px rgba(11, 79, 113, 0.05); z-index: 10;
+    }
+    .topbar-title { display: flex; align-items: baseline; gap: 10px; }
+    .topbar-title h1 { font-size: 20px; font-weight: 700; color: var(--ocean); letter-spacing: -0.02em; }
+    .topbar-title span { font-size: 13px; font-weight: 500; color: var(--ocean-mid); }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px;
+      border-radius: 999px; font-size: 12px; font-weight: 700;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--ocean);
+    }
+    .status-pill.healthy { background: var(--green-bg); color: var(--green); border-color: #a7f3d0; }
+    .status-pill.failover { background: var(--amber-bg); color: var(--amber); border-color: #fde68a; }
+    .status-pill.critical { background: var(--red-bg); color: var(--red); border-color: #fecaca; }
+    .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: dotPulse 1.8s infinite; }
+    @keyframes dotPulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.35); opacity: 0.65; } }
+
+    .lang-switch {
+      display: inline-flex; align-items: center; gap: 6px; background: var(--surface-alt);
+      border: 1px solid var(--border); padding: 3px 8px; border-radius: 999px;
+      cursor: pointer; font-size: 11.5px; font-weight: 700; color: var(--ocean); user-select: none;
+    }
+    .lang-track { width: 34px; height: 18px; border-radius: 999px; background: var(--ocean); position: relative; transition: background 0.2s; }
+    .lang-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; position: absolute; top: 2px; left: 2px; transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); box-shadow: 0 1px 3px rgba(0,0,0,0.25); }
+    .lang-switch[data-lang="id"] .lang-track { background: var(--cyan); }
+    .lang-switch[data-lang="id"] .lang-thumb { transform: translateX(16px); }
+    .lang-opt { opacity: 0.45; }
+    .lang-switch[data-lang="en"] .lang-en, .lang-switch[data-lang="id"] .lang-id { opacity: 1; }
+
+    .btn-3d {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      cursor: pointer; text-decoration: none; background: var(--surface); color: var(--ocean);
+      border: 1px solid var(--border); border-bottom: 3px solid #cbd5e1; transition: all 0.15s;
+    }
+    .btn-3d:hover { background: var(--cyan-soft); border-color: var(--cyan); border-bottom-color: var(--ocean-mid); }
+    .btn-3d.primary { background: var(--cyan); color: #fff; border-color: var(--ocean-mid); border-bottom: 3px solid var(--ocean); }
+
+    .workspace {
+      flex: 1; display: grid; grid-template-columns: 270px 1fr 360px; gap: 12px;
+      padding: 12px; max-width: 1640px; width: 100%; margin: 0 auto;
+    }
+    @media (max-width: 1180px) { .workspace { grid-template-columns: 1fr; } }
+
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow-3d); display: flex; flex-direction: column; overflow: hidden; }
+    .sidebar-section { padding: 13px 14px; border-bottom: 1px solid var(--border); }
+    .sidebar-section:last-child { border-bottom: none; }
+    .sec-head { font-size: 12px; font-weight: 700; color: var(--ocean); margin-bottom: 9px; }
+
+    .ctrl-group { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+    .ctrl-group-title { font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+    .seg-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .seg-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 6px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      cursor: pointer; border: 1px solid var(--border); background: var(--surface);
+      color: var(--ocean); transition: all 0.15s ease; box-shadow: 0 1px 2px rgba(11, 79, 113, 0.05);
+    }
+    .seg-btn:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(11, 79, 113, 0.1); }
+    .seg-btn.danger { color: var(--red); border-color: #fecaca; background: #fffafa; }
+    .seg-btn.danger:hover { background: var(--red-bg); border-color: #f87171; }
+    .seg-btn.success { color: var(--green); border-color: #bbf7d0; background: #f8fffb; }
+    .seg-btn.success:hover { background: var(--green-bg); border-color: #34d399; }
+    .seg-btn.warn { color: var(--amber); border-color: #fde68a; background: #fffdf7; }
+    .seg-btn.warn:hover { background: var(--amber-bg); border-color: #f59e0b; }
+
+    .action-full {
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 11px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      cursor: pointer; border: 1px solid transparent; transition: all 0.15s ease; margin-bottom: 6px;
+    }
+    .action-full.primary { background: linear-gradient(135deg, var(--ocean-mid), var(--ocean)); color: #fff; box-shadow: 0 3px 10px rgba(11, 79, 113, 0.22); }
+    .action-full.primary:hover { transform: translateY(-1px); }
+    .action-full.attack { background: var(--surface); color: var(--red); border-color: #fecaca; }
+    .action-full.attack:hover { background: var(--red-bg); border-color: #f87171; }
+
+    .filter-tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 8px; gap: 12px; }
+    .filter-tab { background: none; border: none; padding: 5px 2px; font-size: 11.5px; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+    .filter-tab.active { color: var(--ocean); border-bottom-color: var(--cyan); }
+    .node-list { display: flex; flex-direction: column; gap: 2px; max-height: 185px; overflow-y: auto; }
+    .node-item { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 5px; font-size: 12px; font-weight: 500; color: var(--ocean); cursor: pointer; }
+    .node-item:hover, .node-item.active { background: var(--cyan-soft); font-weight: 700; }
+    .node-item .dot-sm { width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); opacity: 0; }
+    .node-item.active .dot-sm { opacity: 1; }
+    .feedback-box { margin-top: 8px; padding: 7px 9px; border-radius: 6px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 11px; color: var(--ocean-mid); min-height: 34px; }
+
+    .center-tabs { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--surface); flex-wrap: wrap; gap: 8px; }
+    .tab-strip { display: flex; gap: 18px; }
+    .stage-tab { background: none; border: none; padding: 11px 2px; font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2.5px solid transparent; }
+    .stage-tab.active { color: var(--ocean); border-bottom-color: var(--cyan); }
+    .stage-body { flex: 1; position: relative; min-height: 540px; display: flex; flex-direction: column; }
+    .stage-pane { display: none; flex: 1; padding: 14px; overflow-y: auto; }
+    .stage-pane.active { display: flex; flex-direction: column; }
+
+    .map-canvas {
+      flex: 1; border-radius: 6px; border: 1px solid var(--border); background-color: #f8fafc;
+      background-image: linear-gradient(to right, rgba(11, 79, 113, 0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(11, 79, 113, 0.045) 1px, transparent 1px);
+      background-size: 24px 24px; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 490px;
+    }
+    .map-legend {
+      position: absolute; top: 10px; left: 10px; background: rgba(255, 255, 255, 0.96);
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 11px;
+      color: var(--ocean); box-shadow: 0 2px 10px rgba(11, 79, 113, 0.08); display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center;
+    }
+    .leg-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+    .leg-line { width: 18px; height: 0; display: inline-block; border-top: 2.5px solid var(--cyan); }
+    .leg-line.vpn { border-top: 2px dashed var(--ocean); }
+    .leg-line.sby { border-top: 2.5px solid var(--green); }
+    .leg-line.backup { border-top: 2px dashed #94a3b8; }
+    .leg-line.block { border-top: 2px dashed var(--red); }
+
+    .node-3d { cursor: pointer; }
+    .node-3d:hover .sel-ring { opacity: 0.55; }
+    .node-3d.selected .sel-ring { opacity: 1; }
+    .sel-ring { opacity: 0; transition: opacity 0.15s ease-out; }
+    @keyframes radarPing { 0% { r: 10; opacity: 0.7; } 100% { r: 28; opacity: 0; } }
+    .radar-ring { animation: radarPing 2.2s cubic-bezier(0, 0, 0.2, 1) infinite; }
+
+    .right-col { display: flex; flex-direction: column; gap: 12px; }
+    .kpi-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px 16px; }
+    .kpi-cell { text-align: center; padding: 4px; }
+    .kpi-big { font-size: 26px; font-weight: 800; color: var(--ocean); line-height: 1.1; }
+    .kpi-caption { font-size: 11px; font-weight: 500; color: var(--ocean-mid); margin-top: 3px; }
+    .inspector-card { flex: 1; display: flex; flex-direction: column; }
+    .insp-pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--ocean); }
+    .pager-btn { background: var(--surface-alt); border: 1px solid var(--border); color: var(--ocean); width: 24px; height: 24px; border-radius: 4px; cursor: pointer; font-weight: 700; }
+    .insp-header { padding: 10px 14px 9px; border-bottom: 3px solid var(--cyan); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .id-pill { background: var(--cyan); color: #fff; font-size: 11.5px; font-weight: 700; padding: 4px 11px; border-radius: 999px; }
+    .insp-sub { font-size: 11.5px; font-weight: 600; color: var(--ocean-mid); text-align: right; }
+    .insp-body { padding: 12px 14px; overflow-y: auto; flex: 1; }
+    .insp-sec-title { font-size: 14px; font-weight: 700; color: var(--cyan); margin: 10px 0 6px; }
+    .insp-sec-title:first-child { margin-top: 0; }
+    .kv-row { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 0; font-size: 12px; border-bottom: 1px dashed #eef2f6; }
+    .kv-k { color: var(--ocean-mid); font-weight: 500; }
+    .kv-v { color: var(--ocean); font-weight: 600; text-align: right; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th { text-align: left; font-size: 11px; text-transform: uppercase; color: var(--muted); padding: 7px 8px; border-bottom: 2px solid var(--border); }
+    td { padding: 7px 8px; border-bottom: 1px solid #eef2f6; }
+    .bar-wrap { width: 60px; height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden; display: inline-block; vertical-align: middle; margin-left: 5px; }
+    .bar-fill { height: 100%; background: var(--cyan); transition: width 0.4s; }
+    .badge { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700; }
+    .badge-up { background: var(--green-bg); color: var(--green); }
+    .badge-warn { background: var(--amber-bg); color: var(--amber); }
+    .badge-down { background: var(--red-bg); color: var(--red); }
+    .badge-info { background: var(--cyan-soft); color: var(--ocean); }
+    .cli-pre { background: #0b2232; color: #e2f1f8; border-radius: 6px; padding: 14px; font-size: 12px; line-height: 1.5; overflow: auto; flex: 1; white-space: pre; }
+    @media print { .no-print, .preview-banner { display: none !important; } .workspace { grid-template-columns: 1fr; } .panel { box-shadow: none; } }
+  </style>
+</head>
+<body>
+  <div class="preview-banner no-print">
+    <span><strong>Interactive UI Preview</strong> &mdash; Client-side simulation of the 11-container FRRouting (BGP/OSPF), StrongSwan IPSec, Keepalived VRRP &amp; SNMPv2c lab.</span>
+    <a href="https://github.com/AlvitoDwiP/NusaNetWatch" target="_blank" rel="noopener">View Full Docker &amp; Cisco IOS Repo on GitHub &rarr;</a>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-title">
+      <h1>NusaNetWatch</h1>
+      <span id="txt-subtitle">Pemantauan Jaringan 3 Gedung PT NusaPay (Jakarta &amp; Surabaya)</span>
+    </div>
+    <div class="topbar-actions">
+      <div class="lang-switch no-print" id="lang-switch" data-lang="id" onclick="toggleLang()" title="Switch Language">
+        <span class="lang-opt lang-en">EN</span>
+        <span class="lang-track"><span class="lang-thumb"></span></span>
+        <span class="lang-opt lang-id">ID</span>
+      </div>
+      <span id="global-pill" class="status-pill healthy"><span class="pulse-dot"></span> <span id="global-text">HEALTHY</span></span>
+      <span class="status-pill mono"><span id="txt-poll-lbl">Update</span>: <span id="last-poll">--</span></span>
+      <button onclick="downloadCsv()" class="btn-3d no-print" id="btn-csv">Unduh CSV</button>
+      <button onclick="window.print()" class="btn-3d primary no-print" id="btn-pdf">Cetak Laporan</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="panel no-print">
+      <div class="sidebar-section">
+        <div class="sec-head" id="txt-ctrl-head">Kendali Jaringan</div>
+        <div class="ctrl-group">
+          <div class="ctrl-group-title" id="grp-isp">Jalur Internet Utama (ISP-A)</div>
+          <div class="seg-pair">
+            <button onclick="simFailover()" class="seg-btn danger" id="btn-failover">Putus</button>
+            <button onclick="simRestore()" class="seg-btn success" id="btn-restore">Sambungkan</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-group-title" id="grp-vrrp">Router Cadangan (VRRP)</div>
+          <div class="seg-pair">
+            <button onclick="simVrrpDown()" class="seg-btn warn" id="btn-vrrp-down">Pindah Backup</button>
+            <button onclick="simVrrpUp()" class="seg-btn success" id="btn-vrrp-up">Kembali Utama</button>
+          </div>
+        </div>
+        <button onclick="simAttack()" class="action-full attack" id="btn-attack">
+          <span id="txt-attack-lbl">Uji Serangan ke Database</span><span>&rarr;</span>
+        </button>
+        <button onclick="simDiag()" class="action-full primary" id="btn-diag">
+          <span id="txt-diag-lbl">Cek Koneksi ke Pusat</span><span>&rarr;</span>
+        </button>
+        <div class="feedback-box mono" id="action-feedback">Siap dipakai. Klik perangkat di peta atau pilih aksi.</div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sec-head" id="txt-lookup-head">Perangkat &amp; Ruangan</div>
+        <div class="filter-tabs">
+          <button class="filter-tab active" onclick="setNodeGroup('all', this)" id="flt-all">Semua</button>
+          <button class="filter-tab" onclick="setNodeGroup('wan', this)" id="flt-wan">Router &amp; VPN</button>
+          <button class="filter-tab" onclick="setNodeGroup('vlan', this)" id="flt-vlan">Ruangan</button>
+        </div>
+        <div class="node-list" id="node-list"></div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sec-head" id="txt-fw-head">Serangan yang Diblokir</div>
+        <div class="kv-row"><span class="kv-k" id="txt-fw02">Tamu (VLAN 40) Ditolak</span><span class="kv-v mono" id="sb-fw02" style="color:var(--red);">2 pkts</span></div>
+        <div class="kv-row"><span class="kv-k" id="txt-fw03">Sandbox (VLAN 30) Ditolak</span><span class="kv-v mono" id="sb-fw03" style="color:var(--red);">2 pkts</span></div>
+        <div class="kv-row"><span class="kv-k" id="txt-fwdb">Akses Ilegal ke DB</span><span class="kv-v mono" id="sb-fwdb" style="color:var(--red);">0 pkts</span></div>
+      </div>
+    </aside>
+
+    <section class="panel">
+      <div class="center-tabs no-print">
+        <div class="tab-strip">
+          <button class="stage-tab active" onclick="switchStage('map', this)" id="tab-map">Peta 3 Gedung</button>
+          <button class="stage-tab" onclick="switchStage('snmp', this)" id="tab-snmp">Kecepatan &amp; Respon</button>
+          <button class="stage-tab" onclick="switchStage('incidents', this)" id="tab-inc">Riwayat Kejadian</button>
+          <button class="stage-tab" onclick="switchStage('cli', this)" id="tab-cli">Status Router Live</button>
+        </div>
+        <span class="mono" style="font-size: 11px; color: var(--muted);" id="txt-map-hint">Klik perangkat 3D untuk lihat detail</span>
+      </div>
+
+      <div class="stage-body">
+        <div class="stage-pane active" id="pane-map">
+          <div class="map-canvas">
+            <div class="map-legend">
+              <span class="leg-item"><span class="leg-line"></span><span id="leg-active">Jalur Utama (ISP-A)</span></span>
+              <span class="leg-item"><span class="leg-line vpn"></span><span id="leg-vpn">Terowongan VPN</span></span>
+              <span class="leg-item"><span class="leg-line sby"></span><span id="leg-sby">Cabang Surabaya</span></span>
+              <span class="leg-item"><span class="leg-line backup"></span><span id="leg-backup">Cadangan (ISP-B)</span></span>
+              <span class="leg-item"><span class="leg-line block"></span><span id="leg-block">Diblokir / Putus</span></span>
+            </div>
+
+            <svg viewBox="0 0 920 480" width="100%" height="100%" style="max-height:510px;">
+              <defs>
+                <filter id="shadow3d" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="4" flood-color="#0b4f71" flood-opacity="0.16" /></filter>
+                <linearGradient id="cubeTopBlue" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8" /><stop offset="100%" stop-color="#0095c8" /></linearGradient>
+                <linearGradient id="cubeTopDark" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#136f99" /><stop offset="100%" stop-color="#0b4f71" /></linearGradient>
+              </defs>
+
+              <rect x="16" y="70" width="166" height="290" rx="10" fill="rgba(11,79,113,0.03)" stroke="#cbd5e1" stroke-dasharray="5,4" />
+              <text x="99" y="88" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5c768a">GEDUNG 1: HQ JAKARTA</text>
+              <rect x="546" y="42" width="150" height="240" rx="10" fill="rgba(0,149,200,0.03)" stroke="#93c5fd" stroke-dasharray="5,4" />
+              <text x="621" y="60" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0b4f71">GEDUNG 2: CABANG 1 (HA)</text>
+              <rect x="546" y="302" width="356" height="140" rx="10" fill="rgba(16,185,129,0.04)" stroke="#6ee7b7" stroke-dasharray="5,4" />
+              <text x="724" y="320" text-anchor="middle" font-size="9.5" font-weight="700" fill="#065f46">GEDUNG 3: CABANG 2 SURABAYA (AS 65003)</text>
+
+              <path d="M 99 192 L 99 250" stroke="#0095c8" stroke-width="2.5" stroke-dasharray="4,3" fill="none" />
+              <path d="M 128 138 L 230 205" stroke="#0b4f71" stroke-width="2.5" fill="none" />
+              <path id="path-ispa" d="M 292 198 Q 425 78 588 118" stroke="#0095c8" stroke-width="3.5" fill="none" />
+              <path id="path-ispb" d="M 292 225 Q 425 275 588 226" stroke="#cbd5e1" stroke-width="2.5" stroke-dasharray="6,5" fill="none" />
+              <path id="path-ipsec" d="M 295 212 L 588 126" stroke="#0b4f71" stroke-width="2" stroke-dasharray="5,4" fill="none" />
+              <path id="path-sby" d="M 294 222 Q 430 378 588 375" stroke="#059669" stroke-width="3" fill="none" />
+              <path d="M 655 375 L 748 375" stroke="#059669" stroke-width="2" fill="none" />
+              <path d="M 621 168 L 621 204" stroke="#059669" stroke-width="2.5" stroke-dasharray="3,3" fill="none" />
+              <path d="M 696 140 L 762 72" stroke="#059669" stroke-width="2" fill="none" />
+              <path d="M 696 155 L 762 135" stroke="#0095c8" stroke-width="2" fill="none" />
+              <path d="M 696 175 L 762 198" stroke="#d97706" stroke-width="2" fill="none" />
+              <path d="M 696 195 L 762 260" stroke="#dc2626" stroke-width="2" stroke-dasharray="4,4" fill="none" />
+
+              <circle id="pkt-ispa-1" r="4.5" fill="#0095c8"><animateMotion dur="1.7s" repeatCount="indefinite"><mpath href="#path-ispa" /></animateMotion></circle>
+              <circle id="pkt-ispb-1" r="4.5" fill="#d97706" style="display:none;"><animateMotion dur="1.7s" repeatCount="indefinite"><mpath href="#path-ispb" /></animateMotion></circle>
+              <circle id="pkt-ipsec" r="4" fill="#38bdf8"><animateMotion dur="1.4s" repeatCount="indefinite"><mpath href="#path-ipsec" /></animateMotion></circle>
+              <circle id="pkt-sby" r="4.5" fill="#059669"><animateMotion dur="1.9s" repeatCount="indefinite"><mpath href="#path-sby" /></animateMotion></circle>
+
+              <g transform="translate(425, 98)"><rect x="-82" y="-12" width="164" height="22" rx="11" fill="#fff" stroke="#dce3ea" filter="url(#shadow3d)" /><text y="3" text-anchor="middle" font-size="10" font-weight="700" fill="#0b4f71">ISP-A AS65100 (Cost 10)</text></g>
+              <g transform="translate(425, 258)"><rect x="-82" y="-12" width="164" height="22" rx="11" fill="#fff" stroke="#dce3ea" filter="url(#shadow3d)" /><text y="3" text-anchor="middle" font-size="10" font-weight="600" fill="#5c768a">ISP-B AS65200 (Cost 100)</text></g>
+
+              <g class="node-3d" id="node-hqapi" onclick="selectSegment('hq_api')" transform="translate(99, 138)" filter="url(#shadow3d)"><g class="node-inner"><circle class="sel-ring" r="36" fill="none" stroke="#0095c8" stroke-width="2.5" stroke-dasharray="4,3" /><polygon points="0,-22 24,-10 0,2 -24,-10" fill="url(#cubeTopBlue)" /><polygon points="-24,-10 0,2 0,22 -24,10" fill="#0b4f71" /><polygon points="0,2 24,-10 24,10 0,22" fill="#136f99" /><text y="36" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0b4f71">HQ Payment API</text><text y="48" text-anchor="middle" font-size="9" class="mono" fill="#5c768a">10.10.100.10</text></g></g>
+              <g class="node-3d" id="node-hqdb" onclick="selectSegment('hq_db')" transform="translate(99, 278)" filter="url(#shadow3d)"><g class="node-inner"><circle class="sel-ring" r="36" fill="none" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="4,3" /><polygon points="0,-22 24,-10 0,2 -24,-10" fill="#f59e0b" /><polygon points="-24,-10 0,2 0,22 -24,10" fill="#92400e" /><polygon points="0,2 24,-10 24,10 0,22" fill="#b45309" /><text y="36" text-anchor="middle" font-size="10.5" font-weight="700" fill="#92400e">Ledger DB (Tier-3)</text><text y="48" text-anchor="middle" font-size="9" class="mono" fill="#b45309">10.10.200.10:5432</text></g></g>
+              <g class="node-3d" id="node-rtr-hq" onclick="selectSegment('rtr_hq')" transform="translate(262, 215)" filter="url(#shadow3d)"><g class="node-inner"><circle class="radar-ring" r="18" fill="none" stroke="#0095c8" stroke-width="1.5" /><circle class="sel-ring" r="40" fill="none" stroke="#0095c8" stroke-width="2.5" stroke-dasharray="4,3" /><polygon points="0,-22 32,-7 0,8 -32,-7" fill="url(#cubeTopDark)" /><polygon points="-32,-7 0,8 0,22 -32,7" fill="#083852" /><polygon points="0,8 32,-7 32,7 0,22" fill="#136f99" /><text y="37" text-anchor="middle" font-size="11" font-weight="700" fill="#0b4f71">rtr-hq (AS65001)</text><text y="50" text-anchor="middle" font-size="9.5" class="mono" fill="#5c768a">Hub: 10.254.0.1</text></g></g>
+              <g class="node-3d" id="node-ipsec" onclick="selectSegment('ipsec')" transform="translate(425, 168)" filter="url(#shadow3d)"><g class="node-inner"><circle class="sel-ring" r="32" fill="none" stroke="#0095c8" stroke-width="2.5" stroke-dasharray="4,3" /><polygon points="0,-20 20,-8 14,14 0,22 -14,14 -20,-8" fill="#0b4f71" stroke="#38bdf8" stroke-width="2" /><text y="4" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">IPSec</text><text y="36" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0b4f71">IKEv2 AES-256</text></g></g>
+              <g class="node-3d selected" id="node-rtr-branch" onclick="selectSegment('rtr_branch')" transform="translate(621, 118)" filter="url(#shadow3d)"><g class="node-inner"><circle class="radar-ring" r="16" fill="none" stroke="#059669" stroke-width="1.5" /><circle class="sel-ring" r="36" fill="none" stroke="#0095c8" stroke-width="2.5" stroke-dasharray="4,3" /><polygon points="0,-18 28,-5 0,8 -28,-5" fill="url(#cubeTopDark)" /><polygon points="-28,-5 0,8 0,18 -28,5" fill="#083852" /><polygon points="0,8 28,-5 28,5 0,18" fill="#136f99" /><text y="31" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0b4f71">rtr-branch-1</text><text y="43" text-anchor="middle" font-size="9" font-weight="700" class="mono" fill="#059669" id="svg-b1-role">VRRP MASTER</text></g></g>
+              <g class="node-3d" id="node-rtr-branch2" onclick="selectSegment('rtr_branch2')" transform="translate(621, 226)" filter="url(#shadow3d)"><g class="node-inner"><circle class="sel-ring" r="36" fill="none" stroke="#0095c8" stroke-width="2.5" stroke-dasharray="4,3" /><polygon points="0,-18 28,-5 0,8 -28,-5" fill="#475569" /><polygon points="-28,-5 0,8 0,18 -28,5" fill="#334155" /><polygon points="0,8 28,-5 28,5 0,18" fill="#64748b" /><text y="31" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0b4f71">rtr-branch-2</text><text y="43" text-anchor="middle" font-size="9" font-weight="700" class="mono" fill="#d97706" id="svg-b2-role">VRRP BACKUP</text></g></g>
+              <g class="node-3d" id="node-rtr-sby" onclick="selectSegment('rtr_sby')" transform="translate(621, 375)" filter="url(#shadow3d)"><g class="node-inner"><circle class="radar-ring" r="16" fill="none" stroke="#059669" stroke-width="1.5" /><circle class="sel-ring" r="36" fill="none" stroke="#059669" stroke-width="2.5" stroke-dasharray="4,3" /><polygon points="0,-18 28,-5 0,8 -28,-5" fill="#059669" /><polygon points="-28,-5 0,8 0,18 -28,5" fill="#065f46" /><polygon points="0,8 28,-5 28,5 0,18" fill="#10b981" /><text y="31" text-anchor="middle" font-size="10.5" font-weight="700" fill="#065f46">rtr-branch-sby</text><text y="43" text-anchor="middle" font-size="9" font-weight="700" class="mono" fill="#059669">AS65003 • IPSec</text></g></g>
+              <g class="node-3d" id="node-sbylan" onclick="selectSegment('sby_lan')" transform="translate(815, 375)" filter="url(#shadow3d)"><g class="node-inner"><circle class="sel-ring" r="34" fill="none" stroke="#059669" stroke-width="2" /><rect x="-64" y="-20" width="128" height="40" rx="6" fill="#ecfdf5" stroke="#059669" stroke-width="1.8" /><text y="-2" text-anchor="middle" font-size="11" font-weight="700" fill="#065f46">SBY Ops LAN</text><text y="13" text-anchor="middle" font-size="9.5" class="mono" fill="#059669">10.30.10.20</text></g></g>
+              <g class="node-3d" id="node-vlan10" onclick="selectSegment('vlan10')" transform="translate(822, 70)" filter="url(#shadow3d)"><g class="node-inner"><circle class="sel-ring" r="30" fill="none" stroke="#059669" stroke-width="2" /><rect x="-56" y="-17" width="112" height="34" rx="6" fill="#ecfdf5" stroke="#059669" stroke-width="1.8" /><text y="-1" text-anchor="middle" font-size="10.5" font-weight="700" fill="#065f46">VLAN 10 NetOps</text><text y="12" text-anchor="middle" font-size="9" class="mono" fill="#059669">10.20.10.10</text></g></g>
+              <g class="node-3d" id="node-vlan20" onclick="selectSegment('vlan20')" transform="translate(822, 133)" filter="url(#shadow3d)"><g class="node-inner"><circle class="sel-ring" r="30" fill="none" stroke="#0095c8" stroke-width="2" /><rect x="-56" y="-17" width="112" height="34" rx="6" fill="#e6f5fb" stroke="#0095c8" stroke-width="1.8" /><text y="-1" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0b4f71">VLAN 20 Staff</text><text y="12" text-anchor="middle" font-size="9" class="mono" fill="#136f99">10.20.20.20</text></g></g>
+              <g class="node-3d" id="node-vlan30" onclick="selectSegment('vlan30')" transform="translate(822, 196)" filter="url(#shadow3d)"><g class="node-inner"><circle class="sel-ring" r="30" fill="none" stroke="#d97706" stroke-width="2" /><rect x="-56" y="-17" width="112" height="34" rx="6" fill="#fffbeb" stroke="#d97706" stroke-width="1.8" /><text y="-1" text-anchor="middle" font-size="10.5" font-weight="700" fill="#92400e">VLAN 30 Sandbox</text><text y="12" text-anchor="middle" font-size="9" class="mono" fill="#d97706">10.20.30.30</text></g></g>
+              <g class="node-3d" id="node-vlan40" onclick="selectSegment('vlan40')" transform="translate(822, 259)" filter="url(#shadow3d)"><g class="node-inner"><circle class="sel-ring" r="30" fill="none" stroke="#dc2626" stroke-width="2" /><rect x="-56" y="-17" width="112" height="34" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.8" /><text y="-1" text-anchor="middle" font-size="10.5" font-weight="700" fill="#991b1b">VLAN 40 Guest</text><text y="12" text-anchor="middle" font-size="9" class="mono" fill="#dc2626">BLOCKED</text></g></g>
+            </svg>
+          </div>
+        </div>
+
+        <div class="stage-pane" id="pane-snmp">
+          <div style="margin-bottom:14px; padding:12px; border:1px solid var(--border); border-radius:6px; background:var(--surface-alt);">
+            <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+              <span style="font-size:12px; font-weight:700; color:var(--ocean);">HQ Payment API RTT Trend (ms)</span>
+              <span class="mono" id="chart-stats" style="font-size:11.5px; color:var(--cyan);">Min: 0.24 | Avg: 0.31 | Max: 0.42 ms</span>
+            </div>
+            <svg id="rtt-chart" viewBox="0 0 680 105" width="100%" height="105"></svg>
+          </div>
+          <table><thead><tr><th>Router</th><th>Interface &amp; Role</th><th>State</th><th>RX (kbps)</th><th>TX (kbps)</th></tr></thead><tbody id="iface-tbody"></tbody></table>
+        </div>
+
+        <div class="stage-pane" id="pane-incidents">
+          <table><thead><tr><th>Timestamp</th><th>Severity</th><th>Category</th><th>RTO</th><th>Details</th></tr></thead><tbody id="incident-tbody"></tbody></table>
+        </div>
+
+        <div class="stage-pane" id="pane-cli">
+          <div class="filter-tabs" style="margin-bottom:10px;">
+            <button class="filter-tab active" onclick="setInspectorTab('bgp', this)">BGP Summary</button>
+            <button class="filter-tab" onclick="setInspectorTab('ospf', this)">OSPF Neighbors</button>
+            <button class="filter-tab" onclick="setInspectorTab('ipsec', this)">IPSec IKEv2 SA</button>
+          </div>
+          <pre class="cli-pre mono" id="inspector-pre"></pre>
+        </div>
+      </div>
+    </section>
+
+    <aside class="right-col">
+      <div class="panel">
+        <div class="kpi-2x2">
+          <div class="kpi-cell"><div class="kpi-big mono" id="kpi-sla">99.6%</div><div class="kpi-caption" id="cap-sla">Ketersediaan (SLA)</div></div>
+          <div class="kpi-cell"><div class="kpi-big mono" id="kpi-rtt">0.29ms</div><div class="kpi-caption" id="cap-rtt">Respon Server Pusat</div></div>
+          <div class="kpi-cell"><div class="kpi-big mono" id="kpi-vrrp" style="font-size:20px; padding-top:4px;">rtr-branch-1</div><div class="kpi-caption" id="cap-vrrp">Router Utama Aktif</div></div>
+          <div class="kpi-cell"><div class="kpi-big mono" id="kpi-drops" style="color:var(--red);">4</div><div class="kpi-caption" id="cap-drops">Percobaan Diblokir</div></div>
+        </div>
+      </div>
+
+      <div class="panel inspector-card">
+        <div class="insp-pager"><button class="pager-btn" onclick="stepSegment(-1)">&lsaquo;</button><span class="mono" id="pager-label">1 of 12</span><button class="pager-btn" onclick="stepSegment(1)">&rsaquo;</button></div>
+        <div class="insp-header"><span class="id-pill mono" id="insp-pill">RTR-BRANCH-1</span><span class="insp-sub" id="insp-subtitle">Router Utama Cabang 1</span></div>
+        <div class="insp-body" id="insp-body"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const SEGMENTS = [
+      { id: 'rtr_branch', group: 'wan', pill: 'RTR-BRANCH-1', title: '', nodeId: 'node-rtr-branch' },
+      { id: 'rtr_branch2', group: 'wan', pill: 'RTR-BRANCH-2', title: '', nodeId: 'node-rtr-branch2' },
+      { id: 'rtr_sby', group: 'wan', pill: 'RTR-SBY', title: '', nodeId: 'node-rtr-sby' },
+      { id: 'rtr_hq', group: 'wan', pill: 'RTR-HQ', title: '', nodeId: 'node-rtr-hq' },
+      { id: 'ipsec', group: 'wan', pill: 'IPSEC-IKEV2', title: '', nodeId: 'node-ipsec' },
+      { id: 'hq_api', group: 'wan', pill: 'HQ-PAYMENT', title: '', nodeId: 'node-hqapi' },
+      { id: 'hq_db', group: 'wan', pill: 'HQ-LEDGER-DB', title: '', nodeId: 'node-hqdb' },
+      { id: 'sby_lan', group: 'vlan', pill: 'SBY-OPS-LAN', title: '', nodeId: 'node-sbylan' },
+      { id: 'vlan10', group: 'vlan', pill: 'VLAN-10', title: '', nodeId: 'node-vlan10' },
+      { id: 'vlan20', group: 'vlan', pill: 'VLAN-20', title: '', nodeId: 'node-vlan20' },
+      { id: 'vlan30', group: 'vlan', pill: 'VLAN-30', title: '', nodeId: 'node-vlan30' },
+      { id: 'vlan40', group: 'vlan', pill: 'VLAN-40', title: '', nodeId: 'node-vlan40' }
+    ];
+
+    const DEMO = {
+      wan: 'ISP-A Primary',
+      vrrpMaster: 'rtr-branch-1',
+      rtt: 0.29,
+      sla: 99.6,
+      fw02: 2, fw03: 2, fwdb: 0,
+      txBytes: 342800, rxBytes: 389100,
+      history: [0.31, 0.28, 0.34, 0.27, 0.29, 0.33, 0.26, 0.29, 0.30, 0.28, 0.29],
+      incidents: [
+        { ts: '09:44:37', sev: 'RESOLVED', cat: 'IPSEC_VPN', rto: null, msg: 'Hub-and-Spoke IPSec IKEv2 tunnels (hq-branch & hq-sby) ESTABLISHED.' },
+        { ts: '09:44:22', sev: 'SECURITY', cat: 'FIREWALL_DROP', rto: null, msg: 'FW03_SANDBOX_TO_PROD_DROP blocked 2 packet(s) from VLAN 30 Sandbox.' },
+        { ts: '09:44:19', sev: 'SECURITY', cat: 'FIREWALL_DROP', rto: null, msg: 'FW02_GUEST_TO_INTERNAL_DROP blocked 2 packet(s) from VLAN 40 Guest.' },
+        { ts: '09:44:05', sev: 'INFO', cat: 'SYSTEM', rto: null, msg: 'NusaNetWatch 3-Building NOC monitoring active on VLAN 10.' }
+      ]
+    };
+
+    let selectedIdx = 0, nodeGroupFilter = 'all', currentCliTab = 'bgp';
+    let currentLang = localStorage.getItem('nusanet_lang') || 'id';
+
+    const I18N = {
+      id: {
+        subtitle: 'Pemantauan Jaringan 3 Gedung PT NusaPay (Jakarta & Surabaya)', pollLbl: 'Update', csv: 'Unduh CSV', pdf: 'Cetak Laporan',
+        ctrlHead: 'Kendali Jaringan', grpIsp: 'Jalur Internet Utama (ISP-A)', grpVrrp: 'Router Cadangan (VRRP)',
+        failoverBtn: 'Putus', restoreBtn: 'Sambungkan', vrrpDown: 'Pindah Backup', vrrpUp: 'Kembali Utama',
+        attackBtn: 'Uji Serangan ke Database', diagBtn: 'Cek Koneksi ke Pusat', readyMsg: 'Siap dipakai. Klik perangkat di peta atau pilih aksi.',
+        lookupHead: 'Perangkat & Ruangan', fltAll: 'Semua', fltWan: 'Router & VPN', fltVlan: 'Ruangan',
+        fwHead: 'Serangan yang Diblokir', fw02: 'Tamu (VLAN 40) Ditolak', fw03: 'Sandbox (VLAN 30) Ditolak', fwdb: 'Akses Ilegal ke DB',
+        tabMap: 'Peta 3 Gedung', tabSnmp: 'Kecepatan & Respon', tabInc: 'Riwayat Kejadian', tabCli: 'Status Router Live',
+        mapHint: 'Klik perangkat 3D untuk lihat detail', legActive: 'Jalur Utama (ISP-A)', legVpn: 'Terowongan VPN', legSby: 'Cabang Surabaya', legBackup: 'Cadangan (ISP-B)', legBlock: 'Diblokir / Putus',
+        capSla: 'Ketersediaan (SLA)', capRtt: 'Respon Server Pusat', capVrrp: 'Router Utama Aktif', capDrops: 'Percobaan Diblokir',
+        titles: { rtr_branch: 'Router Utama Cabang 1', rtr_branch2: 'Router Cadangan Cabang 1', rtr_sby: 'Router Cabang 2 Surabaya', rtr_hq: 'Router Inti Pusat Jakarta', ipsec: 'Terowongan Enkripsi Antar-Gedung', hq_api: 'Server Pembayaran Pusat', hq_db: 'Database Keuangan (Terbatas)', sby_lan: 'Jaringan Operasional Surabaya', vlan10: 'Ruang IT & Pemantauan', vlan20: 'Komputer Staf Keuangan', vlan30: 'Server Uji Coba (Terisolasi)', vlan40: 'WiFi Tamu (Dilarang ke Pusat)' }
+      },
+      en: {
+        subtitle: '3-Site Network Operations • PT NusaPay (Jakarta & Surabaya)', pollLbl: 'Updated', csv: 'Export CSV', pdf: 'Print Report',
+        ctrlHead: 'Network Controls', grpIsp: 'Primary Internet Link (ISP-A)', grpVrrp: 'Backup Router (VRRP)',
+        failoverBtn: 'Drop Link', restoreBtn: 'Restore', vrrpDown: 'Switch Backup', vrrpUp: 'Back to Primary',
+        attackBtn: 'Test Database Breach', diagBtn: 'Check HQ Connection', readyMsg: 'Ready. Click any device on the map or pick an action.',
+        lookupHead: 'Devices & Zones', fltAll: 'All', fltWan: 'Routers & VPN', fltVlan: 'Zones',
+        fwHead: 'Blocked Attempts', fw02: 'Guest (VLAN 40) Blocked', fw03: 'Sandbox (VLAN 30) Blocked', fwdb: 'Illegal DB Access',
+        tabMap: '3-Building Map', tabSnmp: 'Traffic & Latency', tabInc: 'Event History', tabCli: 'Live Router State',
+        mapHint: 'Click any 3D device for details', legActive: 'Primary Link (ISP-A)', legVpn: 'Encrypted VPN', legSby: 'Surabaya Branch', legBackup: 'Backup (ISP-B)', legBlock: 'Blocked / Down',
+        capSla: 'Session SLA', capRtt: 'HQ Response Time', capVrrp: 'Active Gateway', capDrops: 'Blocked Attempts',
+        titles: { rtr_branch: 'Branch 1 Primary Router', rtr_branch2: 'Branch 1 Backup Router', rtr_sby: 'Branch 2 Surabaya Router', rtr_hq: 'HQ Jakarta Core Router', ipsec: 'Encrypted Site-to-Site Tunnel', hq_api: 'Core Payment Server', hq_db: 'Restricted Ledger DB', sby_lan: 'Surabaya Operations LAN', vlan10: 'NetOps & Monitoring Zone', vlan20: 'Finance Staff Workstations', vlan30: 'Staging Sandbox (Isolated)', vlan40: 'Guest WiFi (Blocked)' }
+      }
+    };
+
+    function nowTime() { return new Date().toTimeString().split(' ')[0]; }
+    function addIncident(sev, cat, rto, msg) { DEMO.incidents.unshift({ ts: nowTime(), sev, cat, rto, msg }); }
+
+    function simFailover() {
+      DEMO.wan = 'ISP-B Backup'; DEMO.rtt = 0.68;
+      addIncident('WARNING', 'WAN_FAILOVER', 1.2, 'ISP-A link down. BGP/OSPF converged to ISP-B Backup (172.16.20.2).');
+      document.getElementById('action-feedback').textContent = currentLang === 'id' ? 'ISP-A putus! Trafik otomatis pindah ke ISP-B (1.2s).' : 'ISP-A down! Traffic switched to ISP-B (1.2s).';
+      renderAll();
+    }
+    function simRestore() {
+      DEMO.wan = 'ISP-A Primary'; DEMO.rtt = 0.28;
+      addIncident('RESOLVED', 'WAN_RECOVERY', null, 'ISP-A link restored. BGP/OSPF preempted back to ISP-A Primary.');
+      document.getElementById('action-feedback').textContent = currentLang === 'id' ? 'ISP-A tersambung kembali. Jalur utama aktif.' : 'ISP-A restored. Primary link active.';
+      renderAll();
+    }
+    function simVrrpDown() {
+      DEMO.vrrpMaster = 'rtr-branch-2';
+      addIncident('WARNING', 'VRRP_HA', 2.0, 'Branch VRRP VIP (10.20.x.1) switched to rtr-branch-2 (MASTER).');
+      document.getElementById('action-feedback').textContent = currentLang === 'id' ? 'Gateway VRRP pindah ke rtr-branch-2.' : 'VRRP gateway switched to rtr-branch-2.';
+      renderAll();
+    }
+    function simVrrpUp() {
+      DEMO.vrrpMaster = 'rtr-branch-1';
+      addIncident('RESOLVED', 'VRRP_HA', null, 'rtr-branch-1 preempted back as VRRP MASTER.');
+      document.getElementById('action-feedback').textContent = currentLang === 'id' ? 'Gateway VRRP kembali ke rtr-branch-1.' : 'VRRP gateway restored to rtr-branch-1.';
+      renderAll();
+    }
+    function simAttack() {
+      DEMO.fwdb += 2;
+      addIncident('SECURITY', 'FIREWALL_DROP', null, `HQ_DB_LATERAL_DROP blocked 2 unauthorized packets toward 10.10.200.10:5432 (total: ${DEMO.fwdb}).`);
+      document.getElementById('action-feedback').textContent = currentLang === 'id' ? 'Serangan ke DB diblokir firewall HQ!' : 'Database breach attempt blocked by HQ firewall!';
+      renderAll();
+    }
+    function simDiag() {
+      DEMO.rtt = Number((0.24 + Math.random() * 0.14).toFixed(2));
+      addIncident('INFO', 'DIAGNOSTIC', null, `Live probe: HQ Payment API HTTP 200 OK (${DEMO.rtt}ms), Ledger DB OK.`);
+      document.getElementById('action-feedback').textContent = `HTTP 200 OK • RTT ${DEMO.rtt}ms • DB Tier OK`;
+      renderAll();
+    }
+
+    function downloadCsv() {
+      const lines = ['Timestamp,Severity,Category,RTO,Message', ...DEMO.incidents.map(i => `${i.ts},${i.sev},${i.cat},${i.rto ?? ''},"${i.msg}"`)];
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'nusanetwatch_preview_sla.csv'; a.click();
+    }
+
+    function applyLanguage() {
+      const t = I18N[currentLang];
+      document.getElementById('lang-switch').setAttribute('data-lang', currentLang);
+      document.getElementById('txt-subtitle').textContent = t.subtitle;
+      document.getElementById('txt-poll-lbl').textContent = t.pollLbl;
+      document.getElementById('btn-csv').textContent = t.csv;
+      document.getElementById('btn-pdf').textContent = t.pdf;
+      document.getElementById('txt-ctrl-head').textContent = t.ctrlHead;
+      document.getElementById('grp-isp').textContent = t.grpIsp;
+      document.getElementById('grp-vrrp').textContent = t.grpVrrp;
+      document.getElementById('btn-failover').textContent = t.failoverBtn;
+      document.getElementById('btn-restore').textContent = t.restoreBtn;
+      document.getElementById('btn-vrrp-down').textContent = t.vrrpDown;
+      document.getElementById('btn-vrrp-up').textContent = t.vrrpUp;
+      document.getElementById('txt-attack-lbl').textContent = t.attackBtn;
+      document.getElementById('txt-diag-lbl').textContent = t.diagBtn;
+      document.getElementById('action-feedback').textContent = t.readyMsg;
+      document.getElementById('txt-lookup-head').textContent = t.lookupHead;
+      document.getElementById('flt-all').textContent = t.fltAll;
+      document.getElementById('flt-wan').textContent = t.fltWan;
+      document.getElementById('flt-vlan').textContent = t.fltVlan;
+      document.getElementById('txt-fw-head').textContent = t.fwHead;
+      document.getElementById('txt-fw02').textContent = t.fw02;
+      document.getElementById('txt-fw03').textContent = t.fw03;
+      document.getElementById('txt-fwdb').textContent = t.fwdb;
+      document.getElementById('tab-map').textContent = t.tabMap;
+      document.getElementById('tab-snmp').textContent = t.tabSnmp;
+      document.getElementById('tab-inc').textContent = t.tabInc;
+      document.getElementById('tab-cli').textContent = t.tabCli;
+      document.getElementById('txt-map-hint').textContent = t.mapHint;
+      document.getElementById('leg-active').textContent = t.legActive;
+      document.getElementById('leg-vpn').textContent = t.legVpn;
+      document.getElementById('leg-sby').textContent = t.legSby;
+      document.getElementById('leg-backup').textContent = t.legBackup;
+      document.getElementById('leg-block').textContent = t.legBlock;
+      document.getElementById('cap-sla').textContent = t.capSla;
+      document.getElementById('cap-rtt').textContent = t.capRtt;
+      document.getElementById('cap-vrrp').textContent = t.capVrrp;
+      document.getElementById('cap-drops').textContent = t.capDrops;
+      SEGMENTS.forEach(s => { s.title = t.titles[s.id]; });
+      renderAll();
+    }
+
+    function toggleLang() { currentLang = currentLang === 'id' ? 'en' : 'id'; localStorage.setItem('nusanet_lang', currentLang); applyLanguage(); }
+    function switchStage(name, btn) { btn.parentElement.querySelectorAll('.stage-tab').forEach(b => b.classList.remove('active')); btn.classList.add('active'); document.querySelectorAll('.stage-pane').forEach(p => p.classList.remove('active')); document.getElementById('pane-' + name).classList.add('active'); }
+    function setNodeGroup(grp, btn) { nodeGroupFilter = grp; btn.parentElement.querySelectorAll('.filter-tab').forEach(b => b.classList.remove('active')); btn.classList.add('active'); renderNodeList(); }
+    function setInspectorTab(tab, btn) { currentCliTab = tab; btn.parentElement.querySelectorAll('.filter-tab').forEach(b => b.classList.remove('active')); btn.classList.add('active'); renderCli(); }
+    function selectSegment(segId) { const idx = SEGMENTS.findIndex(s => s.id === segId); if (idx >= 0) { selectedIdx = idx; document.querySelectorAll('.node-3d').forEach(e => e.classList.remove('selected')); document.getElementById(SEGMENTS[idx].nodeId).classList.add('selected'); renderNodeList(); renderInspector(); } }
+    function stepSegment(delta) { selectedIdx = (selectedIdx + delta + SEGMENTS.length) % SEGMENTS.length; selectSegment(SEGMENTS[selectedIdx].id); }
+
+    function renderNodeList() {
+      const items = SEGMENTS.filter(s => nodeGroupFilter === 'all' || s.group === nodeGroupFilter);
+      document.getElementById('node-list').innerHTML = items.map(s => `<div class="node-item ${SEGMENTS[selectedIdx].id === s.id ? 'active' : ''}" onclick="selectSegment('${s.id}')"><span>${s.pill} &bull; ${s.title}</span><span class="dot-sm"></span></div>`).join('');
+    }
+
+    function renderInspector() {
+      const seg = SEGMENTS[selectedIdx];
+      document.getElementById('pager-label').textContent = `${selectedIdx + 1} of ${SEGMENTS.length}`;
+      document.getElementById('insp-pill').textContent = seg.pill;
+      document.getElementById('insp-subtitle').textContent = seg.title;
+      const v1 = DEMO.vrrpMaster === 'rtr-branch-1' ? 'MASTER' : 'BACKUP';
+      const v2 = DEMO.vrrpMaster === 'rtr-branch-2' ? 'MASTER' : 'BACKUP';
+      const views = {
+        rtr_branch: `<div class="insp-sec-title">HA &amp; Routing</div><div class="kv-row"><span class="kv-k">VRRP State (VIP .1)</span><span class="kv-v mono">${v1}</span></div><div class="kv-row"><span class="kv-k">BGP ASN</span><span class="kv-v mono">AS 65002 (2 Peers)</span></div><div class="kv-row"><span class="kv-k">Active WAN</span><span class="kv-v">${DEMO.wan}</span></div><div class="kv-row"><span class="kv-k">OSPF Neighbors</span><span class="kv-v mono">2 FULL</span></div>`,
+        rtr_branch2: `<div class="insp-sec-title">Standby Gateway</div><div class="kv-row"><span class="kv-k">VRRP State (VIP .1)</span><span class="kv-v mono">${v2}</span></div><div class="kv-row"><span class="kv-k">BGP ASN</span><span class="kv-v mono">AS 65002 (2 Peers)</span></div>`,
+        rtr_sby: `<div class="insp-sec-title">Surabaya Branch (Building 3)</div><div class="kv-row"><span class="kv-k">BGP ASN</span><span class="kv-v mono">AS 65003 (2 Peers)</span></div><div class="kv-row"><span class="kv-k">Loopback</span><span class="kv-v mono">10.254.0.4/32</span></div><div class="kv-row"><span class="kv-k">IPSec to HQ</span><span class="kv-v">ESTABLISHED</span></div>`,
+        rtr_hq: `<div class="insp-sec-title">HQ Core (Building 1)</div><div class="kv-row"><span class="kv-k">BGP ASN</span><span class="kv-v mono">AS 65001 (6 Peers)</span></div><div class="kv-row"><span class="kv-k">DB Lateral Drops</span><span class="kv-v mono" style="color:var(--red);">${DEMO.fwdb} pkts</span></div>`,
+        ipsec: `<div class="insp-sec-title">IPSec IKEv2</div><div class="kv-row"><span class="kv-k">State</span><span class="kv-v">ESTABLISHED</span></div><div class="kv-row"><span class="kv-k">Cipher</span><span class="kv-v mono">AES256-SHA256</span></div><div class="kv-row"><span class="kv-k">Encrypted TX/RX</span><span class="kv-v mono">${(DEMO.txBytes/1024).toFixed(1)} / ${(DEMO.rxBytes/1024).toFixed(1)} KB</span></div>`,
+        hq_api: `<div class="insp-sec-title">Payment API (Tier-2)</div><div class="kv-row"><span class="kv-k">Endpoint</span><span class="kv-v mono">10.10.100.10:8080</span></div><div class="kv-row"><span class="kv-k">Status</span><span class="kv-v mono">200 OK (${DEMO.rtt} ms)</span></div>`,
+        hq_db: `<div class="insp-sec-title">Ledger DB (Tier-3)</div><div class="kv-row"><span class="kv-k">Endpoint</span><span class="kv-v mono">10.10.200.10:5432</span></div><div class="kv-row"><span class="kv-k">Lateral Blocks</span><span class="kv-v mono" style="color:var(--red);">${DEMO.fwdb} pkts</span></div>`,
+        sby_lan: `<div class="insp-sec-title">Surabaya Ops LAN</div><div class="kv-row"><span class="kv-k">Subnet</span><span class="kv-v mono">10.30.10.0/24</span></div><div class="kv-row"><span class="kv-k">Host</span><span class="kv-v mono">10.30.10.20</span></div>`,
+        vlan10: `<div class="insp-sec-title">VLAN 10 NetOps</div><div class="kv-row"><span class="kv-k">Subnet</span><span class="kv-v mono">10.20.10.0/24</span></div><div class="kv-row"><span class="kv-k">Policy</span><span class="kv-v mono">FW-04 ACCEPT</span></div>`,
+        vlan20: `<div class="insp-sec-title">VLAN 20 Staff</div><div class="kv-row"><span class="kv-k">Subnet</span><span class="kv-v mono">10.20.20.0/24</span></div><div class="kv-row"><span class="kv-k">Policy</span><span class="kv-v mono">FW-05 ACCEPT (API)</span></div>`,
+        vlan30: `<div class="insp-sec-title">VLAN 30 Sandbox</div><div class="kv-row"><span class="kv-k">Subnet</span><span class="kv-v mono">10.20.30.0/24</span></div><div class="kv-row"><span class="kv-k">Policy</span><span class="kv-v mono">FW-03 DROP (${DEMO.fw03} pkts)</span></div>`,
+        vlan40: `<div class="insp-sec-title">VLAN 40 Guest</div><div class="kv-row"><span class="kv-k">Subnet</span><span class="kv-v mono">10.20.40.0/24</span></div><div class="kv-row"><span class="kv-k">Policy</span><span class="kv-v mono">FW-02 DROP (${DEMO.fw02} pkts)</span></div>`
+      };
+      document.getElementById('insp-body').innerHTML = views[seg.id];
+    }
+
+    function renderCli() {
+      const texts = {
+        bgp: `BGP router identifier 10.254.0.2, local AS number 65002\nNeighbor        V    AS   MsgRcvd  MsgSent  State/PfxRcd\n172.16.10.2     4 65001       142      141  1 (${DEMO.wan.includes('ISP-A') ? 'ACTIVE' : 'DOWN'})\n172.16.20.2     4 65001       140      140  1 (${DEMO.wan.includes('ISP-B') ? 'ACTIVE' : 'BACKUP'})`,
+        ospf: `Neighbor ID     Pri State        Address         Interface\n10.254.0.1        1 Full/DR      172.16.10.2     eth4:172.16.10.3\n10.254.0.1        1 Full/Backup  172.16.20.2     eth5:172.16.20.3`,
+        ipsec: `hq-branch: #1, ESTABLISHED, IKEv2\n  local  'rtr-branch.nusapay.internal' @ 10.254.0.2\n  remote 'rtr-hq.nusapay.internal' @ 10.254.0.1\n  AES_CBC-256/HMAC_SHA2_256_128/MODP_2048\n  local  10.20.0.0/16 <-> remote 10.10.100.0/24 10.10.200.0/24 10.30.0.0/16`
+      };
+      document.getElementById('inspector-pre').textContent = texts[currentCliTab];
+    }
+
+    function renderAll() {
+      document.getElementById('last-poll').textContent = nowTime();
+      const isFail = DEMO.wan.includes('ISP-B') || DEMO.vrrpMaster === 'rtr-branch-2';
+      const pill = document.getElementById('global-pill');
+      pill.className = 'status-pill ' + (isFail ? 'failover' : 'healthy');
+      document.getElementById('global-text').textContent = isFail ? 'FAILOVER' : 'HEALTHY';
+
+      document.getElementById('kpi-sla').textContent = DEMO.sla.toFixed(1) + '%';
+      document.getElementById('kpi-rtt').textContent = DEMO.rtt + 'ms';
+      document.getElementById('kpi-vrrp').textContent = DEMO.vrrpMaster;
+      document.getElementById('kpi-vrrp').style.color = DEMO.vrrpMaster === 'rtr-branch-1' ? 'var(--ocean)' : 'var(--amber)';
+      document.getElementById('kpi-drops').textContent = DEMO.fw02 + DEMO.fw03 + DEMO.fwdb;
+      document.getElementById('sb-fw02').textContent = DEMO.fw02 + ' pkts';
+      document.getElementById('sb-fw03').textContent = DEMO.fw03 + ' pkts';
+      document.getElementById('sb-fwdb').textContent = DEMO.fwdb + ' pkts';
+
+      const b1M = DEMO.vrrpMaster === 'rtr-branch-1';
+      document.getElementById('svg-b1-role').textContent = b1M ? 'VRRP MASTER' : 'VRRP BACKUP';
+      document.getElementById('svg-b1-role').setAttribute('fill', b1M ? '#059669' : '#d97706');
+      document.getElementById('svg-b2-role').textContent = b1M ? 'VRRP BACKUP' : 'VRRP MASTER';
+      document.getElementById('svg-b2-role').setAttribute('fill', b1M ? '#d97706' : '#059669');
+
+      const pA = document.getElementById('path-ispa'), pB = document.getElementById('path-ispb');
+      const pktA = document.getElementById('pkt-ispa-1'), pktB = document.getElementById('pkt-ispb-1');
+      if (DEMO.wan.includes('ISP-A')) {
+        pA.setAttribute('stroke', '#0095c8'); pA.setAttribute('stroke-dasharray', '');
+        pB.setAttribute('stroke', '#cbd5e1'); pB.setAttribute('stroke-dasharray', '6,5');
+        pktA.style.display = 'inline'; pktB.style.display = 'none';
+      } else {
+        pA.setAttribute('stroke', '#dc2626'); pA.setAttribute('stroke-dasharray', '4,4');
+        pB.setAttribute('stroke', '#d97706'); pB.setAttribute('stroke-dasharray', '');
+        pktA.style.display = 'none'; pktB.style.display = 'inline';
+      }
+
+      const ifaces = [
+        ['rtr-branch-1', 'eth4 (WAN ISP-A)', DEMO.wan.includes('ISP-A') ? 'UP' : 'DOWN', DEMO.wan.includes('ISP-A') ? 44.2 : 0, DEMO.wan.includes('ISP-A') ? 41.8 : 0],
+        ['rtr-branch-1', 'eth5 (WAN ISP-B)', 'UP', DEMO.wan.includes('ISP-B') ? 42.1 : 1.1, DEMO.wan.includes('ISP-B') ? 39.5 : 0.9],
+        ['rtr-branch-1', 'eth0 (VLAN 10 NetOps)', 'UP', 28.4, 31.2],
+        ['rtr-branch-sby', 'eth2 (SBY Ops LAN)', 'UP', 14.8, 12.6],
+        ['rtr-hq', 'eth0 (HQ App Tier)', 'UP', 52.1, 49.4]
+      ];
+      document.getElementById('iface-tbody').innerHTML = ifaces.map(i => `<tr><td class="mono"><strong>${i[0]}</strong></td><td class="mono">${i[1]}</td><td><span class="badge ${i[2]==='UP'?'badge-up':'badge-down'}">${i[2]}</span></td><td class="mono">${i[3].toFixed(1)}<span class="bar-wrap"><span class="bar-fill" style="width:${Math.min(100,i[3])}%"></span></span></td><td class="mono">${i[4].toFixed(1)}<span class="bar-wrap"><span class="bar-fill" style="width:${Math.min(100,i[4])}%"></span></span></td></tr>`).join('');
+
+      document.getElementById('incident-tbody').innerHTML = DEMO.incidents.slice(0, 12).map(inc => {
+        const cls = inc.sev === 'RESOLVED' ? 'badge-up' : inc.sev === 'WARNING' ? 'badge-warn' : (inc.sev === 'CRITICAL' || inc.sev === 'SECURITY') ? 'badge-down' : 'badge-info';
+        return `<tr><td class="mono">${inc.ts}</td><td><span class="badge ${cls}">${inc.sev}</span></td><td class="mono">${inc.cat}</td><td class="mono">${inc.rto !== null ? inc.rto + 's' : '-'}</td><td>${inc.msg}</td></tr>`;
+      }).join('');
+
+      const svg = document.getElementById('rtt-chart');
+      const w = 680, h = 105, padL = 34, padR = 10, padT = 8, padB = 14, yMax = 1.0;
+      const pts = DEMO.history.map((v, idx) => [padL + (idx / (DEMO.history.length - 1)) * (w - padL - padR), h - padB - (v / yMax) * (h - padT - padB)]);
+      const linePts = pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+      svg.innerHTML = `<line x1="${padL}" y1="${padT}" x2="${w-padR}" y2="${padT}" stroke="#dce3ea" stroke-dasharray="3,3" /><line x1="${padL}" y1="${h-padB}" x2="${w-padR}" y2="${h-padB}" stroke="#dce3ea" /><text x="2" y="${padT+4}" font-size="9" class="mono" fill="#5c768a">1.0</text><text x="2" y="${h-padB}" font-size="9" class="mono" fill="#5c768a">0.0</text><polygon points="${padL},${h-padB} ${linePts} ${w-padR},${h-padB}" fill="rgba(0,149,200,0.14)" /><polyline fill="none" stroke="#0095c8" stroke-width="2.2" points="${linePts}" />`;
+
+      renderNodeList(); renderInspector(); renderCli();
+    }
+
+    applyLanguage();
+    setInterval(() => {
+      DEMO.rtt = Number(((DEMO.wan.includes('ISP-B') ? 0.65 : 0.25) + Math.random() * 0.09).toFixed(2));
+      DEMO.history.push(DEMO.rtt); if (DEMO.history.length > 24) DEMO.history.shift();
+      DEMO.txBytes += 420; DEMO.rxBytes += 460;
+      renderAll();
+    }, 2000);
+  </script>
+</body>
+</html>
