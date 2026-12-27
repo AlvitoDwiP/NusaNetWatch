@@ -50,6 +50,22 @@
     .topbar-title span { font-size: 13px; font-weight: 500; color: var(--ocean-mid); }
     .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
+    .page-nav {
+      display: inline-flex; align-items: center; background: var(--surface-alt);
+      border: 1px solid var(--border); border-radius: 8px; padding: 3px; gap: 3px;
+    }
+    .page-nav-btn {
+      border: none; background: transparent; color: var(--muted);
+      font-family: inherit; font-size: 12px; font-weight: 600;
+      padding: 6px 13px; border-radius: 6px; cursor: pointer;
+      transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+    }
+    .page-nav-btn:hover { color: var(--ocean); }
+    .page-nav-btn.active {
+      background: var(--ocean); color: #fff;
+      box-shadow: 0 2px 6px rgba(11, 79, 113, 0.22);
+    }
+
     .status-pill {
       display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px;
       border-radius: 999px; font-size: 12px; font-weight: 700;
@@ -96,8 +112,9 @@
 
     .panel {
       background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-      box-shadow: var(--shadow-3d); display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: var(--shadow-3d); display: flex; flex-direction: column; overflow: hidden; min-width: 0;
     }
+    .tbl-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
     .sidebar-section { padding: 13px 14px; border-bottom: 1px solid var(--border); }
     .sidebar-section:last-child { border-bottom: none; }
@@ -245,7 +262,249 @@
     .badge-info { background: var(--cyan-soft); color: var(--ocean); }
     .cli-pre { background: #0b2232; color: #e2f1f8; border-radius: 6px; padding: 14px; font-size: 12px; line-height: 1.5; overflow: auto; flex: 1; white-space: pre; }
 
-    @media print { .no-print { display: none !important; } .workspace { grid-template-columns: 1fr; } .panel { box-shadow: none; } }
+    /* ITAM Dedicated Full-Width Page — Clean Minimalist Strip */
+    .assets-page {
+      display: none; flex: 1; flex-direction: column; gap: 14px;
+      padding: 16px 20px 24px; max-width: 1640px; width: 100%; margin: 0 auto;
+    }
+    .assets-page.active { display: flex; }
+    .itam-header-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      box-shadow: 0 1px 3px rgba(11, 79, 113, 0.04); overflow: hidden;
+    }
+    .assets-hero {
+      padding: 16px 20px; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid var(--border);
+    }
+    .assets-hero h2 { font-size: 18px; font-weight: 800; color: var(--ocean); letter-spacing: -0.015em; }
+    .assets-hero p { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+    .itam-kpi-row {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      background: var(--surface-alt);
+    }
+    @media (max-width: 900px) { .itam-kpi-row { grid-template-columns: repeat(2, 1fr); } }
+    .itam-kpi {
+      padding: 13px 20px; border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .itam-kpi:last-child { border-right: none; }
+    @media (max-width: 900px) {
+      .itam-kpi { border-bottom: 1px solid var(--border); }
+      .itam-kpi:nth-child(2n) { border-right: none; }
+    }
+    .itam-kpi-lbl {
+      font-size: 11px; color: var(--muted); font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.04em;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .kpi-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ocean); display: inline-block; }
+    .kpi-dot.ok { background: var(--green); }
+    .kpi-dot.warn { background: var(--amber); }
+    .kpi-dot.danger { background: var(--red); }
+    .itam-kpi-main { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .itam-kpi-val { font-size: 24px; font-weight: 800; color: var(--ocean); line-height: 1.1; }
+    .itam-kpi-sub { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+
+    .itam-surface {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      box-shadow: 0 1px 3px rgba(11, 79, 113, 0.04); overflow: hidden; display: flex; flex-direction: column;
+    }
+    .itam-toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      padding: 11px 16px; border-bottom: 1px solid var(--border); background: var(--surface);
+    }
+    .itam-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pill-group {
+      display: inline-flex; background: var(--surface-alt); border: 1px solid var(--border);
+      border-radius: 6px; padding: 2px; gap: 2px;
+    }
+    .pill-btn {
+      border: none; background: transparent; color: var(--muted); font-family: inherit;
+      font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 4px; cursor: pointer;
+    }
+    .pill-btn:hover { color: var(--ocean); }
+    .pill-btn.active { background: var(--surface); color: var(--ocean); font-weight: 700; box-shadow: 0 1px 2px rgba(11, 79, 113, 0.08); }
+    .attn-btn {
+      border: 1px solid var(--border); background: var(--surface); color: var(--ocean-mid);
+      font-family: inherit; font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 6px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .attn-btn:hover { border-color: var(--amber); color: var(--amber); background: var(--amber-bg); }
+    .attn-btn.active { background: var(--amber-bg); color: var(--amber); border-color: #f59e0b; font-weight: 700; }
+    .itam-input, .itam-select {
+      padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--ocean); font-size: 12px; font-weight: 500; font-family: inherit;
+    }
+    .itam-input:focus, .itam-select:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(0, 149, 200, 0.14); }
+    .itam-input { min-width: 280px; }
+    .itam-table-wrap { overflow-x: auto; }
+    .itam-table th { background: var(--surface); padding: 10px 14px; }
+    .itam-table td { padding: 10px 14px; vertical-align: middle; }
+    .itam-table tbody tr:hover { background: #f8fafc; }
+    .itam-table tbody tr.row-expired { background: rgba(220, 38, 38, 0.045); }
+    .itam-table tbody tr.row-expired:hover { background: rgba(220, 38, 38, 0.08); }
+    .itam-table tbody tr.row-maint { background: rgba(217, 119, 6, 0.045); }
+    .itam-table tbody tr.row-maint:hover { background: rgba(217, 119, 6, 0.08); }
+    .tbl-btn {
+      padding: 4px 9px; border-radius: 5px; font-size: 11px; font-weight: 600; cursor: pointer;
+      border: 1px solid var(--border); background: var(--surface); color: var(--ocean);
+    }
+    .tbl-btn:hover { background: var(--cyan-soft); border-color: var(--cyan); }
+    .tbl-btn.primary { background: var(--ocean); color: #fff; border-color: var(--ocean); }
+    .tbl-btn.primary:hover { background: var(--ocean-mid); }
+
+    /* Modals & BAST Print */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(11, 34, 50, 0.48); backdrop-filter: blur(3px); z-index: 100;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      box-shadow: 0 24px 54px rgba(11, 41, 58, 0.28); width: 100%; max-width: 700px;
+      max-height: 92vh; display: flex; flex-direction: column; overflow: hidden;
+      animation: modalIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes modalIn { from { opacity: 0; transform: translateY(8px) scale(0.99); } to { opacity: 1; transform: none; } }
+    .modal-head {
+      padding: 15px 20px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; background: var(--surface);
+    }
+    .modal-head-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .modal-head h3 { font-size: 16px; font-weight: 800; color: var(--ocean); letter-spacing: -0.01em; }
+    .modal-tag-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; background: var(--cyan-soft); color: var(--ocean); border: 1px solid #bae6fd; }
+    .modal-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .modal-body { padding: 18px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+    .form-section { display: flex; flex-direction: column; gap: 10px; }
+    .form-sec-head {
+      font-size: 11.5px; font-weight: 700; color: var(--ocean);
+      padding-bottom: 6px; border-bottom: 1px solid #eef2f6;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .form-sec-num {
+      width: 18px; height: 18px; border-radius: 50%; background: var(--surface-alt);
+      border: 1px solid var(--border); color: var(--ocean-mid); font-size: 10.5px;
+      display: inline-flex; align-items: center; justify-content: center; font-weight: 700;
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+    .form-field { display: flex; flex-direction: column; gap: 4px; }
+    .form-field.full { grid-column: 1 / -1; }
+    .form-field label { font-size: 11.5px; font-weight: 600; color: var(--ocean-mid); }
+    .form-field .itam-input, .form-field .itam-select, .form-field textarea {
+      width: 100%; min-width: 0; padding: 8px 11px; border-radius: 6px;
+      border: 1px solid #d5dee6; background: #fcfdfe; color: var(--text); font-size: 12.5px; font-family: inherit;
+    }
+    .form-field textarea { resize: vertical; line-height: 1.45; }
+    .form-field .itam-input:focus, .form-field .itam-select:focus, .form-field textarea:focus {
+      outline: none; border-color: var(--cyan); background: #fff; box-shadow: 0 0 0 3px rgba(0, 149, 200, 0.12);
+    }
+    .form-field [readonly], .form-field :disabled {
+      background: #f1f5f9 !important; color: var(--muted) !important; cursor: not-allowed; border-color: #e2e8f0;
+    }
+    .modal-foot { padding: 13px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; background: var(--surface-alt); }
+
+    .bast-doc { border: 1.5px solid #0b4f71; padding: 20px; border-radius: 6px; background: #fff; color: #0f293a; }
+    .bast-header { border-bottom: 3px solid #0b4f71; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }
+    .bast-sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 28px; text-align: center; font-size: 12px; }
+    .bast-sig-box { border-top: 1px solid #64748b; padding-top: 6px; margin-top: 48px; font-weight: 600; }
+
+    @media print {
+      .no-print { display: none !important; }
+      .workspace { grid-template-columns: 1fr; }
+      .panel { box-shadow: none; }
+      body.printing-bast .topbar, body.printing-bast .workspace { display: none !important; }
+      body.printing-bast #bast-modal { position: static; background: none; padding: 0; display: block !important; }
+      body.printing-bast #bast-modal .modal-card { box-shadow: none; border: none; max-width: 100%; max-height: none; }
+      body.printing-bast #bast-modal .modal-head, body.printing-bast #bast-modal .modal-foot { display: none !important; }
+    }
+
+    /* Mobile One-Handed Right-Thumb Ergonomics */
+    .mobile-thumb-bar { display: none; }
+    @media (max-width: 768px) {
+      body { padding-bottom: 76px; }
+      .topbar { padding: 8px 12px; gap: 8px; }
+      .topbar-title span, .page-nav, #btn-csv, #btn-pdf, #poll-pill { display: none !important; }
+      .topbar-title h1 { font-size: 17px; }
+      .workspace { padding: 10px; gap: 10px; }
+      .workspace > aside.right-col { order: 1; }
+      .workspace > section.panel { order: 2; }
+      .workspace > aside.panel { order: 3; }
+      .stage-body { min-height: 360px; }
+      .stage-pane { padding: 10px; min-width: 0; }
+      .center-tabs { padding: 0 10px; }
+      .tab-strip { gap: 10px; overflow-x: auto; width: 100%; -webkit-overflow-scrolling: touch; }
+      .stage-tab { white-space: nowrap; font-size: 12px; padding: 10px 2px; }
+      #txt-map-hint { display: none; }
+      .map-canvas { min-height: 290px; }
+      .map-legend { position: static; margin: 8px; padding: 6px 10px; font-size: 10px; gap: 6px 10px; }
+      .map-canvas { flex-direction: column; align-items: stretch; }
+      .cli-pre { font-size: 11px; padding: 10px; }
+      .assets-page { padding: 10px 10px 20px; gap: 10px; }
+      .assets-hero { padding: 12px 14px; }
+      .assets-hero h2 { font-size: 16px; }
+      .itam-kpi { padding: 10px 12px; }
+      .itam-kpi-val { font-size: 20px; }
+      .itam-toolbar { padding: 10px 12px; gap: 8px; }
+      .itam-filters { width: 100%; }
+      .pill-group { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
+      .pill-btn { text-align: center; padding: 7px 4px; font-size: 11.5px; }
+      .itam-select, .attn-btn { flex: 1; min-height: 38px; justify-content: center; }
+      .itam-input { width: 100%; min-width: 0; min-height: 38px; }
+      .itam-table thead { display: none; }
+      .itam-table tbody tr { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+      .itam-table tbody td { display: block; padding: 0; border: none; }
+      .itam-table tbody td:last-child { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+      .itam-table tbody td:last-child .tbl-btn { min-height: 40px; font-size: 12px; }
+      .modal-backdrop { align-items: flex-end; padding: 0; }
+      .modal-card { border-radius: 16px 16px 0 0; max-height: 88vh; }
+      .modal-foot .btn-3d { flex: 1; min-height: 44px; }
+      .mobile-thumb-bar {
+        display: flex; position: fixed; bottom: calc(10px + env(safe-area-inset-bottom)); left: 12px; right: 12px; z-index: 95;
+        background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+        border: 1px solid rgba(203, 213, 225, 0.85); border-radius: 16px;
+        box-shadow: 0 10px 28px rgba(11, 41, 58, 0.16), 0 2px 6px rgba(11, 41, 58, 0.06);
+        padding: 6px; gap: 6px; align-items: center;
+      }
+      .thumb-track {
+        flex: 1.45; display: grid; grid-template-columns: 1fr 1fr; gap: 3px;
+        background: #f1f5f9; border-radius: 11px; padding: 3px;
+      }
+      .thumb-btn {
+        min-height: 40px; border-radius: 9px; border: none;
+        background: transparent; color: var(--muted); font-family: inherit;
+        font-size: 11.5px; font-weight: 700; cursor: pointer;
+        display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+        transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+      }
+      .thumb-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+      .thumb-btn.active {
+        background: #fff; color: var(--ocean);
+        box-shadow: 0 1px 4px rgba(11, 41, 58, 0.12);
+      }
+      .thumb-btn.accent {
+        flex: 0.95; min-height: 42px; border-radius: 11px; border: none;
+        background: linear-gradient(135deg, var(--cyan), var(--ocean)); color: #fff;
+        box-shadow: 0 3px 10px rgba(0, 149, 200, 0.28); padding: 0 12px;
+      }
+      .thumb-btn.accent:active { transform: scale(0.97); }
+      .thumb-top {
+        width: 40px; flex: 0 0 40px; height: 40px; border-radius: 11px;
+        border: 1px solid var(--border); background: var(--surface-alt); color: var(--ocean);
+        display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      }
+      .thumb-top svg { width: 16px; height: 16px; }
+      .tab-nav-btn {
+        display: inline-flex !important; align-items: center; justify-content: center;
+        width: 28px; height: 28px; flex: 0 0 28px; border-radius: 6px;
+        border: 1px solid var(--border); background: var(--surface-alt); color: var(--ocean);
+        font-size: 15px; font-weight: 700; cursor: pointer;
+      }
+      .center-tabs { display: flex; flex-wrap: nowrap !important; align-items: center; gap: 6px; padding: 4px 8px; }
+      .tab-strip { flex: 1; min-width: 0; scrollbar-width: none; -ms-overflow-style: none; padding: 0 2px; }
+      .tab-strip::-webkit-scrollbar { display: none; }
+    }
+    .tab-nav-btn { display: none; }
   </style>
 </head>
 <body>
@@ -254,6 +513,10 @@
       <h1>NusaNetWatch</h1>
       <span id="txt-subtitle">Pemantauan Jaringan 3 Gedung PT NusaPay (Jakarta &amp; Surabaya)</span>
     </div>
+    <nav class="page-nav no-print" aria-label="Workspace View">
+      <button class="page-nav-btn active" id="nav-noc" onclick="switchWorkspace('noc')">NOC Operations</button>
+      <button class="page-nav-btn" id="nav-assets" onclick="switchWorkspace('assets')">Inventaris Aset TI</button>
+    </nav>
     <div class="topbar-actions">
       <div class="lang-switch no-print" id="lang-switch" data-lang="id" onclick="toggleLang()" title="Switch Language">
         <span class="lang-opt lang-en">EN</span>
@@ -261,13 +524,13 @@
         <span class="lang-opt lang-id">ID</span>
       </div>
       <span id="global-pill" class="status-pill"><span class="pulse-dot"></span> <span id="global-text">LOADING</span></span>
-      <span class="status-pill mono"><span id="txt-poll-lbl">Update</span>: <span id="last-poll">--</span></span>
+      <span class="status-pill mono" id="poll-pill"><span id="txt-poll-lbl">Update</span>: <span id="last-poll">--</span></span>
       <a href="/api/export/csv" class="btn-3d no-print" id="btn-csv">Unduh CSV</a>
       <button onclick="window.print()" class="btn-3d primary no-print" id="btn-pdf">Cetak Laporan</button>
     </div>
   </header>
 
-  <main class="workspace">
+  <main class="workspace" id="page-noc">
     <!-- LEFT COLUMN -->
     <aside class="panel no-print">
       <div class="sidebar-section">
@@ -322,12 +585,14 @@
     <!-- CENTER COLUMN -->
     <section class="panel">
       <div class="center-tabs no-print">
-        <div class="tab-strip">
+        <button class="tab-nav-btn" type="button" onclick="scrollStageTabs(-1)" aria-label="Scroll tabs left">&lsaquo;</button>
+        <div class="tab-strip" id="stage-tab-strip">
           <button class="stage-tab active" onclick="switchStage('map', this)" id="tab-map">Peta Jaringan 3D</button>
           <button class="stage-tab" onclick="switchStage('snmp', this)" id="tab-snmp">Kecepatan &amp; Respon</button>
           <button class="stage-tab" onclick="switchStage('incidents', this)" id="tab-inc">Riwayat Kejadian</button>
           <button class="stage-tab" onclick="switchStage('cli', this)" id="tab-cli">Status BGP / OSPF</button>
         </div>
+        <button class="tab-nav-btn" type="button" onclick="scrollStageTabs(1)" aria-label="Scroll tabs right">&rsaquo;</button>
         <span class="mono" style="font-size: 11px; color: var(--muted);" id="txt-map-hint">Klik perangkat 3D untuk lihat detail</span>
       </div>
 
@@ -547,10 +812,12 @@
             </div>
             <svg id="rtt-chart" viewBox="0 0 680 105" width="100%" height="105"></svg>
           </div>
-          <table>
-            <thead><tr><th>Router</th><th>Interface &amp; Role</th><th>State</th><th>RX (kbps)</th><th>TX (kbps)</th></tr></thead>
-            <tbody id="iface-tbody"></tbody>
-          </table>
+          <div class="tbl-scroll">
+            <table style="min-width:520px;">
+              <thead><tr><th>Router</th><th>Interface &amp; Role</th><th>State</th><th>RX (kbps)</th><th>TX (kbps)</th></tr></thead>
+              <tbody id="iface-tbody"></tbody>
+            </table>
+          </div>
         </div>
 
         <!-- Pane 3: Incidents -->
@@ -561,10 +828,12 @@
             <button class="filter-tab" onclick="setIncidentFilter('VRRP', this)">VRRP HA</button>
             <button class="filter-tab" onclick="setIncidentFilter('FIREWALL', this)">Security</button>
           </div>
-          <table>
-            <thead><tr><th>Timestamp</th><th>Severity</th><th>Category</th><th>RTO</th><th>Details</th></tr></thead>
-            <tbody id="incident-tbody"></tbody>
-          </table>
+          <div class="tbl-scroll">
+            <table style="min-width:560px;">
+              <thead><tr><th>Timestamp</th><th>Severity</th><th>Category</th><th>RTO</th><th>Details</th></tr></thead>
+              <tbody id="incident-tbody"></tbody>
+            </table>
+          </div>
         </div>
 
         <!-- Pane 4: Live Router CLI (BGP + OSPF + IPSec) -->
@@ -618,6 +887,184 @@
     </aside>
   </main>
 
+  <!-- Dedicated Full-Width Page: IT Asset & License Inventory -->
+  <section class="assets-page no-print" id="page-assets">
+    <div class="itam-header-card">
+      <div class="assets-hero">
+        <div>
+          <h2 id="itam-hero-title">Inventaris Aset &amp; Lisensi TI</h2>
+          <p id="itam-hero-sub">Pelacakan perangkat lintas 3 gedung, status SNMP/HTTP live, masa berlaku garansi &amp; kontrak ISP, serta cetak BAST.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <a href="/api/export/assets-csv" class="btn-3d" id="btn-csv-assets">Unduh CSV Aset</a>
+          <button class="btn-3d primary" onclick="openAssetModal(null)" id="btn-add-asset">+ Registrasi Aset</button>
+        </div>
+      </div>
+
+      <div class="itam-kpi-row">
+        <div class="itam-kpi">
+          <div class="itam-kpi-lbl"><span class="kpi-dot"></span><span id="lbl-itam-total">Total Aset</span></div>
+          <div class="itam-kpi-main">
+            <span class="itam-kpi-val mono" id="itam-total">0</span>
+            <span class="itam-kpi-sub" id="sub-itam-total">Hardware &amp; Lisensi</span>
+          </div>
+        </div>
+        <div class="itam-kpi">
+          <div class="itam-kpi-lbl"><span class="kpi-dot ok"></span><span id="lbl-itam-online">Terhubung Live</span></div>
+          <div class="itam-kpi-main">
+            <span class="itam-kpi-val mono" id="itam-online" style="color:var(--green);">0</span>
+            <span class="itam-kpi-sub" id="sub-itam-online">Sinkron SNMP &amp; HTTP</span>
+          </div>
+        </div>
+        <div class="itam-kpi">
+          <div class="itam-kpi-lbl"><span class="kpi-dot warn"></span><span id="lbl-itam-maint">Dalam Servis</span></div>
+          <div class="itam-kpi-main">
+            <span class="itam-kpi-val mono" id="itam-maint" style="color:var(--amber);">0</span>
+            <span class="itam-kpi-sub" id="sub-itam-maint">Tindak lanjut vendor</span>
+          </div>
+        </div>
+        <div class="itam-kpi">
+          <div class="itam-kpi-lbl"><span class="kpi-dot danger"></span><span id="lbl-itam-exp">Segera Kedaluwarsa</span></div>
+          <div class="itam-kpi-main">
+            <span class="itam-kpi-val mono" id="itam-exp" style="color:var(--red);">0</span>
+            <span class="itam-kpi-sub" id="sub-itam-exp">Perlu perpanjangan</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="itam-surface">
+      <div class="itam-toolbar">
+        <div class="itam-filters">
+          <div class="pill-group" role="group" aria-label="Asset Kind">
+            <button class="pill-btn active" id="pill-kind-all" onclick="setKindFilter('ALL', this)">Semua Jenis</button>
+            <button class="pill-btn" id="pill-kind-hw" onclick="setKindFilter('hardware', this)">Hardware</button>
+            <button class="pill-btn" id="pill-kind-lic" onclick="setKindFilter('license', this)">Lisensi &amp; Kontrak</button>
+          </div>
+          <select class="itam-select" id="itam-filter-site" onchange="renderAssets()">
+            <option value="ALL" id="opt-site-all">Semua Gedung</option>
+            <option value="HQ Jakarta">HQ Jakarta</option>
+            <option value="Branch 1 Ops">Branch 1 Ops</option>
+            <option value="Branch 2 Surabaya">Branch 2 Surabaya</option>
+            <option value="Multi-Site (All)">Multi-Site (All)</option>
+          </select>
+          <button class="attn-btn" id="btn-attn-filter" onclick="toggleAttentionFilter()">Perlu Perhatian</button>
+        </div>
+        <input type="text" class="itam-input" id="itam-search" placeholder="Cari kode aset, SN, perangkat, atau PIC..." oninput="renderAssets()" />
+      </div>
+
+      <div class="itam-table-wrap">
+        <table class="itam-table">
+          <thead>
+            <tr>
+              <th id="th-code">Kode Aset &amp; SN</th>
+              <th id="th-name">Perangkat / Lisensi</th>
+              <th id="th-site">Lokasi &amp; IP/VLAN</th>
+              <th id="th-pic">PIC &amp; No. BAST</th>
+              <th id="th-status">Status &amp; Live Health</th>
+              <th id="th-exp">Garansi / Kedaluwarsa</th>
+              <th id="th-act">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="assets-tbody">
+            <tr><td colspan="7" style="color:var(--muted);">Loading IT assets...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Modal: Add / Mutate IT Asset -->
+  <div class="modal-backdrop no-print" id="asset-modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="modal-head-title">
+            <h3 id="asset-modal-title">Registrasi Aset TI Baru</h3>
+            <span class="modal-tag-pill mono" id="asset-modal-tag">NEW</span>
+          </div>
+          <div class="modal-sub" id="asset-modal-sub">Lengkapi identitas perangkat, penempatan gedung, PIC BAST, dan masa garansi.</div>
+        </div>
+        <button class="tbl-btn" onclick="closeAssetModal()">Tutup</button>
+      </div>
+      <form id="asset-form" onsubmit="submitAssetForm(event)">
+        <div class="modal-body">
+          <div class="form-section">
+            <div class="form-sec-head"><span class="form-sec-num">1</span>Identitas Perangkat / Lisensi</div>
+            <div class="form-grid">
+              <div class="form-field"><label>Kode Aset (Asset Tag)</label><input class="itam-input mono" id="f-tag" required placeholder="NUSA-BWI-LPT-099" /></div>
+              <div class="form-field"><label>Jenis Aset</label><select class="itam-select" id="f-kind"><option value="hardware">Hardware</option><option value="license">License / Contract</option></select></div>
+              <div class="form-field full"><label>Nama Perangkat / Lisensi</label><input class="itam-input" id="f-name" required placeholder="Laptop Operasional / Kontrak ISP" /></div>
+              <div class="form-field"><label>Kategori</label><input class="itam-input" id="f-cat" required placeholder="Network / Endpoint / Software License" /></div>
+              <div class="form-field"><label>Model / Spesifikasi</label><input class="itam-input" id="f-model" placeholder="Cisco ISR 2911 / ThinkPad T14" /></div>
+              <div class="form-field full"><label>Serial Number / Nomor Kontrak</label><input class="itam-input mono" id="f-sn" placeholder="FDO2611XXXX / CTR-2026-01" /></div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="form-sec-head"><span class="form-sec-num">2</span>Penempatan &amp; Penanggung Jawab (BAST)</div>
+            <div class="form-grid">
+              <div class="form-field"><label>Lokasi Gedung</label><select class="itam-select" id="f-site"><option value="HQ Jakarta">HQ Jakarta</option><option value="Branch 1 Ops">Branch 1 Ops</option><option value="Branch 2 Surabaya">Branch 2 Surabaya</option><option value="Multi-Site (All)">Multi-Site (All)</option></select></div>
+              <div class="form-field"><label>IP / Subnet / VLAN</label><input class="itam-input mono" id="f-ip" value="-" /></div>
+              <div class="form-field"><label>PIC Pemegang</label><input class="itam-input" id="f-pic" required placeholder="Nama PIC / Tim" /></div>
+              <div class="form-field"><label>Nomor BAST / PO</label><input class="itam-input mono" id="f-bast" required placeholder="BAST/IT/2026/050" /></div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="form-sec-head"><span class="form-sec-num">3</span>Vendor, Garansi &amp; Siklus Hidup</div>
+            <div class="form-grid">
+              <div class="form-field"><label>Vendor</label><input class="itam-input" id="f-vendor" placeholder="Nama Vendor" /></div>
+              <div class="form-field"><label>Tanggal Kedaluwarsa / Garansi</label><input class="itam-input mono" id="f-exp" type="date" required /></div>
+              <div class="form-field full"><label>Status Siklus Hidup</label><select class="itam-select" id="f-status"><option value="IN_USE">IN_USE — Aktif Digunakan</option><option value="STANDBY_HA">STANDBY_HA — Cadangan HA</option><option value="MAINTENANCE">MAINTENANCE — Dalam Servis</option><option value="IN_STOCK">IN_STOCK — Stok Gudang TI</option><option value="RETIRED">RETIRED — Nonaktif / Disposal</option></select></div>
+              <div class="form-field full"><label>Catatan Teknis / Mutasi</label><textarea id="f-notes" rows="2" placeholder="Catatan kondisi, perbaikan, atau perpindahan PIC..."></textarea></div>
+            </div>
+          </div>
+          <div id="asset-form-err" style="color:var(--red); font-size:12px;"></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn-3d" onclick="closeAssetModal()">Batal</button>
+          <button type="submit" class="btn-3d primary">Simpan Aset</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Print BAST -->
+  <div class="modal-backdrop" id="bast-modal">
+    <div class="modal-card" style="max-width:740px;">
+      <div class="modal-head no-print">
+        <h3>Berita Acara Serah Terima (BAST) Aset TI</h3>
+        <button class="tbl-btn" onclick="closeBastModal()">Tutup</button>
+      </div>
+      <div class="modal-body" id="bast-content"></div>
+      <div class="modal-foot no-print">
+        <button class="btn-3d" onclick="closeBastModal()">Tutup</button>
+        <button class="btn-3d primary" onclick="printBast()">Print / Save PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <nav class="mobile-thumb-bar no-print" aria-label="Mobile Quick Navigation">
+    <div class="thumb-track">
+      <button class="thumb-btn active" id="m-nav-noc" onclick="switchWorkspace('noc')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+        <span id="m-lbl-noc">NOC</span>
+      </button>
+      <button class="thumb-btn" id="m-nav-assets" onclick="switchWorkspace('assets')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><line x1="6" y1="6.5" x2="6.01" y2="6.5"/><line x1="6" y1="17.5" x2="6.01" y2="17.5"/></svg>
+        <span id="m-lbl-assets">Aset TI</span>
+      </button>
+    </div>
+    <button class="thumb-btn accent" id="m-nav-act" onclick="mobileQuickAction()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      <span id="m-lbl-act">Cek Pusat</span>
+    </button>
+    <button class="thumb-top" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="Scroll to top">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+    </button>
+  </nav>
+
   <script>
     const SEGMENTS = [
       { id: 'rtr_branch', group: 'wan', pill: 'RTR-BRANCH-1', title: '', nodeId: 'node-rtr-branch' },
@@ -656,6 +1103,17 @@
         fwHead: 'Serangan yang Diblokir',
         fw02: 'Tamu (VLAN 40) Ditolak', fw03: 'Sandbox (VLAN 30) Ditolak', fwdb: 'Akses Ilegal ke DB',
         tabMap: 'Peta 3 Gedung', tabSnmp: 'Kecepatan & Respon', tabInc: 'Riwayat Kejadian', tabCli: 'Status Router Live',
+        navNoc: 'Operasional NOC', navAssets: 'Inventaris Aset TI',
+        itamHeroTitle: 'Inventaris Aset & Lisensi TI',
+        itamHeroSub: 'Pelacakan perangkat lintas 3 gedung, status SNMP/HTTP live, masa berlaku garansi & kontrak ISP, serta cetak BAST.',
+        itamTotal: 'Total Aset', itamOnline: 'Terhubung Live', itamMaint: 'Dalam Servis', itamExp: 'Segera Kedaluwarsa',
+        subTotal: 'Hardware & Lisensi', subOnline: 'Sinkron SNMP & HTTP', subMaint: 'Tindak lanjut vendor', subExp: 'Perlu perpanjangan',
+        pillAll: 'Semua Jenis', pillHw: 'Hardware', pillLic: 'Lisensi & Kontrak',
+        optSiteAll: 'Semua Gedung', btnAttn: 'Perlu Perhatian',
+        searchPh: 'Cari kode aset, SN, perangkat, atau PIC...',
+        thCode: 'Kode Aset & SN', thName: 'Perangkat / Lisensi', thSite: 'Lokasi & IP/VLAN', thPic: 'PIC & No. BAST', thStatus: 'Status & Live Health', thExp: 'Garansi / Kedaluwarsa', thAct: 'Aksi',
+        btnMutate: 'Update / Mutasi', btnBast: 'Cetak BAST', emptyAssets: 'Tidak ada aset yang cocok dengan filter.',
+        addAsset: '+ Registrasi Aset', csvAssets: 'Unduh CSV Aset',
         mapHint: 'Klik perangkat 3D untuk lihat detail',
         legActive: 'Jalur Utama (ISP-A)', legVpn: 'Terowongan VPN', legSby: 'Cabang Surabaya', legBackup: 'Cadangan (ISP-B)', legBlock: 'Diblokir / Putus',
         capSla: 'Ketersediaan (SLA)', capRtt: 'Respon Server Pusat', capVrrp: 'Router Utama Aktif', capDrops: 'Percobaan Diblokir',
@@ -683,6 +1141,17 @@
         fwHead: 'Blocked Attempts',
         fw02: 'Guest (VLAN 40) Blocked', fw03: 'Sandbox (VLAN 30) Blocked', fwdb: 'Illegal DB Access',
         tabMap: '3-Building Map', tabSnmp: 'Traffic & Latency', tabInc: 'Event History', tabCli: 'Live Router State',
+        navNoc: 'NOC Operations', navAssets: 'IT Assets & Licenses',
+        itamHeroTitle: 'IT Asset & License Inventory',
+        itamHeroSub: 'Track hardware & licenses across 3 buildings with live SNMP/HTTP reachability, warranty alerts, and BAST handover.',
+        itamTotal: 'Total Assets', itamOnline: 'Live Connected', itamMaint: 'In Maintenance', itamExp: 'Expiring Soon',
+        subTotal: 'Hardware & Licenses', subOnline: 'Synced via SNMP & HTTP', subMaint: 'Vendor follow-up', subExp: 'Renewal needed',
+        pillAll: 'All Types', pillHw: 'Hardware', pillLic: 'Licenses & Contracts',
+        optSiteAll: 'All Buildings', btnAttn: 'Needs Attention',
+        searchPh: 'Search asset tag, SN, device, or custodian...',
+        thCode: 'Asset Tag & SN', thName: 'Device / License', thSite: 'Building & IP/VLAN', thPic: 'Custodian & BAST No.', thStatus: 'Status & Live Health', thExp: 'Warranty / Expiry', thAct: 'Actions',
+        btnMutate: 'Edit / Transfer', btnBast: 'Print BAST', emptyAssets: 'No assets match the active filter.',
+        addAsset: '+ Register Asset', csvAssets: 'Export Assets CSV',
         mapHint: 'Click any 3D device for details',
         legActive: 'Primary Link (ISP-A)', legVpn: 'Encrypted VPN', legSby: 'Surabaya Branch', legBackup: 'Backup (ISP-B)', legBlock: 'Blocked / Down',
         capSla: 'Session SLA', capRtt: 'HQ Response Time', capVrrp: 'Active Gateway', capDrops: 'Blocked Attempts',
@@ -727,6 +1196,34 @@
       document.getElementById('tab-snmp').textContent = t.tabSnmp;
       document.getElementById('tab-inc').textContent = t.tabInc;
       document.getElementById('tab-cli').textContent = t.tabCli;
+      document.getElementById('nav-noc').textContent = t.navNoc;
+      document.getElementById('nav-assets').textContent = t.navAssets;
+      document.getElementById('itam-hero-title').textContent = t.itamHeroTitle;
+      document.getElementById('itam-hero-sub').textContent = t.itamHeroSub;
+      document.getElementById('lbl-itam-total').textContent = t.itamTotal;
+      document.getElementById('lbl-itam-online').textContent = t.itamOnline;
+      document.getElementById('lbl-itam-maint').textContent = t.itamMaint;
+      document.getElementById('lbl-itam-exp').textContent = t.itamExp;
+      document.getElementById('sub-itam-total').textContent = t.subTotal;
+      document.getElementById('sub-itam-online').textContent = t.subOnline;
+      document.getElementById('sub-itam-maint').textContent = t.subMaint;
+      document.getElementById('sub-itam-exp').textContent = t.subExp;
+      document.getElementById('pill-kind-all').textContent = t.pillAll;
+      document.getElementById('pill-kind-hw').textContent = t.pillHw;
+      document.getElementById('pill-kind-lic').textContent = t.pillLic;
+      document.getElementById('opt-site-all').textContent = t.optSiteAll;
+      document.getElementById('btn-attn-filter').textContent = t.btnAttn;
+      document.getElementById('itam-search').placeholder = t.searchPh;
+      document.getElementById('th-code').textContent = t.thCode;
+      document.getElementById('th-name').textContent = t.thName;
+      document.getElementById('th-site').textContent = t.thSite;
+      document.getElementById('th-pic').textContent = t.thPic;
+      document.getElementById('th-status').textContent = t.thStatus;
+      document.getElementById('th-exp').textContent = t.thExp;
+      document.getElementById('th-act').textContent = t.thAct;
+      document.getElementById('btn-add-asset').textContent = t.addAsset;
+      document.getElementById('btn-csv-assets').textContent = t.csvAssets;
+      renderAssets();
       document.getElementById('txt-map-hint').textContent = t.mapHint;
       document.getElementById('leg-active').textContent = t.legActive;
       document.getElementById('leg-vpn').textContent = t.legVpn;
@@ -746,6 +1243,7 @@
       currentLang = currentLang === 'id' ? 'en' : 'id';
       localStorage.setItem('nusanet_lang', currentLang);
       applyLanguage();
+    if (window.location.hash === '#assets') switchWorkspace('assets');
     }
 
     function switchStage(name, btn) {
@@ -1022,9 +1520,249 @@
       } catch (e) { console.error(e); }
     }
 
+    let assetsData = { assets: [], summary: {} };
+    let editingTag = null;
+    let assetKindFilter = 'ALL';
+    let assetAttentionOnly = false;
+
+    function switchWorkspace(page) {
+      const isAssets = page === 'assets';
+      document.getElementById('page-noc').style.display = isAssets ? 'none' : 'grid';
+      document.getElementById('page-assets').classList.toggle('active', isAssets);
+      document.getElementById('nav-noc').classList.toggle('active', !isAssets);
+      document.getElementById('nav-assets').classList.toggle('active', isAssets);
+      const mNoc = document.getElementById('m-nav-noc'), mAst = document.getElementById('m-nav-assets'), mActLbl = document.getElementById('m-lbl-act'), mAstLbl = document.getElementById('m-lbl-assets');
+      if (mNoc && mAst && mActLbl) {
+        mNoc.classList.toggle('active', !isAssets);
+        mAst.classList.toggle('active', isAssets);
+        if (mAstLbl) mAstLbl.textContent = currentLang === 'id' ? 'Aset TI' : 'Assets';
+        mActLbl.textContent = isAssets ? (currentLang === 'id' ? '+ Aset' : '+ Asset') : (currentLang === 'id' ? 'Cek Pusat' : 'Check HQ');
+      }
+      window.location.hash = isAssets ? '#assets' : '#noc';
+      window.scrollTo({ top: 0 });
+    }
+
+    function mobileQuickAction() {
+      if (window.location.hash === '#assets') openAssetModal(null);
+      else runDiagnostic();
+    }
+    function scrollStageTabs(dir) {
+      const el = document.getElementById('stage-tab-strip');
+      if (el) el.scrollBy({ left: dir * 150, behavior: 'smooth' });
+    }
+
+    function setKindFilter(kind, btn) {
+      assetKindFilter = kind;
+      btn.parentElement.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderAssets();
+    }
+
+    function toggleAttentionFilter() {
+      assetAttentionOnly = !assetAttentionOnly;
+      document.getElementById('btn-attn-filter').classList.toggle('active', assetAttentionOnly);
+      renderAssets();
+    }
+
+    function escapeHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function loadAssets() {
+      try {
+        const res = await fetch('/api/assets');
+        assetsData = await res.json();
+        renderAssets();
+      } catch (e) { console.error(e); }
+    }
+
+    function renderAssets() {
+      const list = assetsData.assets || [];
+      const sum = assetsData.summary || {};
+      const onlineCount = list.filter(a => a.live_health === 'ONLINE').length;
+
+      document.getElementById('itam-total').textContent = sum.total_assets ?? list.length;
+      document.getElementById('itam-online').textContent = onlineCount;
+      document.getElementById('itam-maint').textContent = sum.maintenance_count ?? 0;
+      document.getElementById('itam-exp').textContent = sum.expiring_or_expired_count ?? 0;
+
+      const kindF = assetKindFilter;
+      const siteF = document.getElementById('itam-filter-site').value;
+      const q = document.getElementById('itam-search').value.trim().toLowerCase();
+      const t = I18N[currentLang];
+
+      const filtered = list.filter(a => {
+        if (kindF !== 'ALL' && a.kind !== kindF) return false;
+        if (siteF !== 'ALL' && a.site !== siteF) return false;
+        if (assetAttentionOnly && a.status !== 'MAINTENANCE' && a.days_remaining > 60) return false;
+        if (q) {
+          const hay = `${a.asset_tag} ${a.serial_number} ${a.name} ${a.custodian} ${a.model}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById('assets-tbody');
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px;">${escapeHtml(t.emptyAssets)}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(a => {
+        const stCls = a.status === 'IN_USE' ? 'badge-up' : a.status === 'MAINTENANCE' ? 'badge-warn' : a.status === 'RETIRED' ? 'badge-down' : 'badge-info';
+        const hlCls = a.live_health === 'ONLINE' ? 'badge-up' : a.live_health === 'OFFLINE' ? 'badge-down' : 'badge-info';
+        const expCls = a.expiry_state === 'EXPIRED' ? 'badge-down' : a.expiry_state === 'EXPIRING_SOON' ? 'badge-warn' : 'badge-up';
+        const expTxt = a.days_remaining < 0 ? `EXPIRED (${Math.abs(a.days_remaining)}d)` : `${a.expiry_date} (${a.days_remaining}d)`;
+        const rowCls = a.expiry_state === 'EXPIRED' ? 'row-expired' : (a.status === 'MAINTENANCE' ? 'row-maint' : '');
+        const safeTag = escapeHtml(a.asset_tag);
+        return `<tr class="${rowCls}">
+          <td class="mono"><strong>${safeTag}</strong><br><span style="color:var(--muted);font-size:10.5px;">SN: ${escapeHtml(a.serial_number)}</span></td>
+          <td><strong>${escapeHtml(a.name)}</strong><br><span style="color:var(--muted);font-size:11px;">${escapeHtml(a.category)} &bull; ${escapeHtml(a.model)}</span></td>
+          <td>${escapeHtml(a.site)}<br><span class="mono" style="color:var(--muted);font-size:10.5px;">${escapeHtml(a.ip_vlan)}</span></td>
+          <td>${escapeHtml(a.custodian)}<br><span class="mono" style="color:var(--muted);font-size:10.5px;">${escapeHtml(a.bast_number)}</span></td>
+          <td><span class="badge ${stCls}">${escapeHtml(a.status)}</span> <span class="badge ${hlCls}">${escapeHtml(a.live_health)}</span></td>
+          <td class="mono"><span class="badge ${expCls}">${escapeHtml(expTxt)}</span></td>
+          <td style="white-space:nowrap;">
+            <button class="tbl-btn" onclick="openAssetModal('${safeTag}')">${escapeHtml(t.btnMutate)}</button>
+            <button class="tbl-btn primary" onclick="openBastModal('${safeTag}')">${escapeHtml(t.btnBast)}</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function openAssetModal(tag) {
+      editingTag = tag;
+      document.getElementById('asset-form-err').textContent = '';
+      const fTag = document.getElementById('f-tag');
+      if (tag) {
+        const a = (assetsData.assets || []).find(x => x.asset_tag === tag);
+        if (!a) return;
+        document.getElementById('asset-modal-title').textContent = 'Update / Mutasi Aset';
+        document.getElementById('asset-modal-tag').textContent = tag;
+        document.getElementById('asset-modal-sub').textContent = 'Perbarui penempatan, PIC BAST, garansi, atau status siklus hidup aset.';
+        fTag.value = a.asset_tag; fTag.readOnly = true;
+        document.getElementById('f-kind').value = a.kind; document.getElementById('f-kind').disabled = true;
+        document.getElementById('f-name').value = a.name;
+        document.getElementById('f-cat').value = a.category;
+        document.getElementById('f-model').value = a.model || '';
+        document.getElementById('f-sn').value = a.serial_number || '';
+        document.getElementById('f-site').value = a.site;
+        document.getElementById('f-ip').value = a.ip_vlan || '-';
+        document.getElementById('f-pic').value = a.custodian || '';
+        document.getElementById('f-bast').value = a.bast_number || '';
+        document.getElementById('f-vendor').value = a.vendor || '';
+        document.getElementById('f-exp').value = a.expiry_date || '';
+        document.getElementById('f-status').value = a.status;
+        document.getElementById('f-notes').value = a.notes || '';
+      } else {
+        document.getElementById('asset-modal-title').textContent = 'Registrasi Aset TI Baru';
+        document.getElementById('asset-modal-tag').textContent = 'NEW ASSET';
+        document.getElementById('asset-modal-sub').textContent = 'Lengkapi identitas perangkat, penempatan gedung, PIC BAST, dan masa garansi.';
+        document.getElementById('asset-form').reset();
+        fTag.readOnly = false; document.getElementById('f-kind').disabled = false;
+        document.getElementById('f-exp').value = '2027-12-31';
+      }
+      document.getElementById('asset-modal').classList.add('open');
+    }
+
+    function closeAssetModal() { document.getElementById('asset-modal').classList.remove('open'); }
+
+    async function submitAssetForm(ev) {
+      ev.preventDefault();
+      const body = {
+        asset_tag: document.getElementById('f-tag').value.trim(),
+        kind: document.getElementById('f-kind').value,
+        name: document.getElementById('f-name').value.trim(),
+        category: document.getElementById('f-cat').value.trim(),
+        model: document.getElementById('f-model').value.trim(),
+        serial_number: document.getElementById('f-sn').value.trim(),
+        site: document.getElementById('f-site').value,
+        ip_vlan: document.getElementById('f-ip').value.trim() || '-',
+        custodian: document.getElementById('f-pic').value.trim() || '-',
+        bast_number: document.getElementById('f-bast').value.trim() || '-',
+        vendor: document.getElementById('f-vendor').value.trim() || '-',
+        expiry_date: document.getElementById('f-exp').value,
+        status: document.getElementById('f-status').value,
+        notes: document.getElementById('f-notes').value.trim()
+      };
+      try {
+        const url = editingTag ? `/api/assets/${encodeURIComponent(editingTag)}` : '/api/assets';
+        const method = editingTag ? 'PATCH' : 'POST';
+        const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (!res.ok) {
+          const err = await res.json();
+          document.getElementById('asset-form-err').textContent = err.detail || 'Gagal menyimpan aset.';
+          return;
+        }
+        closeAssetModal();
+        await loadAssets();
+        refresh();
+      } catch (e) { document.getElementById('asset-form-err').textContent = 'Error: ' + e; }
+    }
+
+    function openBastModal(tag) {
+      const a = (assetsData.assets || []).find(x => x.asset_tag === tag);
+      if (!a) return;
+      const todayStr = new Date().toISOString().slice(0, 10);
+      document.getElementById('bast-content').innerHTML = `
+        <div class="bast-doc">
+          <div class="bast-header">
+            <div>
+              <div style="font-size:16px; font-weight:800; color:#0b4f71;">PT NUSAPAY TEKNOLOGI FINANSIAL</div>
+              <div style="font-size:12px; color:#5c768a;">BERITA ACARA SERAH TERIMA &amp; KARTU INVENTARIS ASET TI</div>
+            </div>
+            <div class="mono" style="font-size:11.5px; text-align:right;">
+              <div><strong>No:</strong> ${escapeHtml(a.bast_number)}</div>
+              <div><strong>Tanggal:</strong> ${escapeHtml(todayStr)}</div>
+            </div>
+          </div>
+          <div class="kv-row"><span class="kv-k">Kode Aset</span><span class="kv-v mono">${escapeHtml(a.asset_tag)}</span></div>
+          <div class="kv-row"><span class="kv-k">Nama Perangkat / Lisensi</span><span class="kv-v">${escapeHtml(a.name)}</span></div>
+          <div class="kv-row"><span class="kv-k">Model / Spesifikasi</span><span class="kv-v">${escapeHtml(a.model)}</span></div>
+          <div class="kv-row"><span class="kv-k">Serial Number / Kontrak</span><span class="kv-v mono">${escapeHtml(a.serial_number)}</span></div>
+          <div class="kv-row"><span class="kv-k">Lokasi / IP / VLAN</span><span class="kv-v mono">${escapeHtml(a.site)} (${escapeHtml(a.ip_vlan)})</span></div>
+          <div class="kv-row"><span class="kv-k">Vendor &amp; Garansi s.d.</span><span class="kv-v mono">${escapeHtml(a.vendor)} &bull; ${escapeHtml(a.expiry_date)}</span></div>
+          <div class="kv-row"><span class="kv-k">Status &amp; Kondisi</span><span class="kv-v mono">${escapeHtml(a.status)} (${escapeHtml(a.live_health)})</span></div>
+          <div class="kv-row"><span class="kv-k">Catatan</span><span class="kv-v">${escapeHtml(a.notes || '-')}</span></div>
+          <div class="bast-sigs">
+            <div>
+              <div>Diserahkan Oleh,</div>
+              <div style="color:#5c768a;">IT Infrastructure &amp; Asset Officer</div>
+              <div class="bast-sig-box">( ________________________ )</div>
+            </div>
+            <div>
+              <div>Diterima Oleh,</div>
+              <div style="color:#5c768a;">PIC Pemegang Aset</div>
+              <div class="bast-sig-box">${escapeHtml(a.custodian)}</div>
+            </div>
+          </div>
+        </div>
+      `;
+      document.getElementById('bast-modal').classList.add('open');
+    }
+
+    function closeBastModal() {
+      document.body.classList.remove('printing-bast');
+      document.getElementById('bast-modal').classList.remove('open');
+    }
+
+    function printBast() {
+      document.body.classList.add('printing-bast');
+      window.print();
+      setTimeout(() => document.body.classList.remove('printing-bast'), 300);
+    }
+
     applyLanguage();
+    if (window.location.hash === '#assets') switchWorkspace('assets');
     refresh();
+    loadAssets();
     setInterval(refresh, 2000);
+    setInterval(loadAssets, 6000);
   </script>
 </body>
 </html>

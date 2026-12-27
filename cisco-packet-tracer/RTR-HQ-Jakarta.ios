@@ -43,6 +43,7 @@ router ospf 1
  no passive-interface GigabitEthernet0/1
  no passive-interface GigabitEthernet0/2
  network 10.254.0.1 0.0.0.0 area 0
+ network 10.10.100.0 0.0.0.255 area 0
  network 172.16.10.0 0.0.0.7 area 0
  network 172.16.20.0 0.0.0.7 area 0
 exit
@@ -50,13 +51,14 @@ exit
 ! --- IPSec Site-to-Site VPN (IKEv1 ISAKMP for Packet Tracer) ---
 crypto isakmp policy 10
  encr aes 256
- hash sha256
+ hash sha
  authentication pre-share
- group 14
+ group 5
  lifetime 86400
 exit
 
-crypto isakmp key NusaPay-IPSec-Key-2026 address 10.254.0.2
+crypto isakmp key NusaPay-IPSec-Key-2026 address 172.16.10.3
+crypto isakmp key NusaPay-IPSec-Key-2026 address 172.16.20.3
 
 crypto ipsec transform-set TSET-NUSAPAY esp-aes 256 esp-sha-hmac
  mode tunnel
@@ -67,7 +69,8 @@ ip access-list extended ACL-IPSEC-TRAFFIC
 exit
 
 crypto map CMAP-NUSAPAY 10 ipsec-isakmp
- set peer 10.254.0.2
+ set peer 172.16.10.3
+ set peer 172.16.20.3
  set transform-set TSET-NUSAPAY
  match address ACL-IPSEC-TRAFFIC
 exit

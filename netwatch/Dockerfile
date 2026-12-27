@@ -11,6 +11,8 @@ WORKDIR /app
 COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
+RUN mkdir -p /app/data
+COPY data /app/data
 COPY app.py /app/app.py
 COPY static /app/static
 

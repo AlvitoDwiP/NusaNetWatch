@@ -34,6 +34,9 @@ Seluruh *routing* (**eBGP + OSPF**), redundansi gateway (**VRRP**), enkripsi **I
   - **Peta Jaringan 3D Interaktif** untuk 3 gedung dengan aliran paket *live*, legenda garis, dan **Segment Inspector (`1 of 12`)**.
   - **Kendali Operator Langsung dari Browser:** Putus/Sambungkan `ISP-A`, Uji Failover `VRRP`, Uji Serangan ke Database, dan Cek Koneksi Pusat.
   - **Bilingual Toggle (`EN` / `ID`)**, grafik *latency* RTT (`Min / Avg / Max`), *Live Router CLI* (`BGP`, `OSPF`, `IPSec`, `Routing`), serta ekspor **CSV** & **Cetak Laporan PDF**.
+- **IT Asset & License Inventory (ITAM & BAST):**
+  - Inventaris perangkat keras & lisensi/kontrak ISP lintas 3 gedung (`HQ Jakarta`, `Branch 1 Ops`, `Branch 2 Surabaya`) yang menautkan status kesehatan *live* SNMP/HTTP untuk aset jaringan & server aktif.
+  - Pelacakan masa berlaku garansi, SSL/domain, & kontrak ISP (`ACTIVE`, `EXPIRING_SOON <= 60 hari`, `EXPIRED`), mutasi/serah-terima PIC, ekspor CSV inventaris, serta pratinjau cetak **Berita Acara Serah Terima (BAST)** siap PDF.
 - **Cisco Packet Tracer Blueprint:** Konfigurasi Switch L2 (`Catalyst 2960`) & Router L3 (`ISR 2911/4321`) tersedia di [`cisco-packet-tracer/`](cisco-packet-tracer/PACKET_TRACER_GUIDE.md).
 
 ---

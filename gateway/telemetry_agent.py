@@ -233,17 +233,29 @@ class TelemetryHandler(BaseHTTPRequestHandler):
             subprocess.run(["ip", "link", "set", iface, "up"], check=False)
             self._send_json(200, {"ok": True, "action": "restore", "interface": iface, "state": "up"})
         elif self.path == "/action/vrrp-failover":
-            subprocess.run(["killall", "-9", "keepalived"], check=False)
+            subprocess.run(["killall", "keepalived"], check=False)
             for vip in ("10.20.10.1/24", "10.20.20.1/24", "10.20.30.1/24", "10.20.40.1/24"):
                 iface_out = run_cmd(["ip", "-o", "-4", "addr", "show"])
                 for line in iface_out.splitlines():
                     parts = line.split()
                     if len(parts) >= 4 and parts[3] == vip:
                         subprocess.run(["ip", "addr", "del", vip, "dev", parts[1]], check=False)
+            subprocess.run(["swanctl", "--terminate", "--ike", "hq-branch"], check=False)
             self._send_json(200, {"ok": True, "action": "vrrp-failover", "interface": "VRRP VIPs", "state": "standby"})
         elif self.path == "/action/vrrp-restore":
             subprocess.run(["keepalived", "-f", "/etc/keepalived/keepalived.conf", "-D", "-l"], check=False)
+            subprocess.run(["swanctl", "--load-all"], check=False)
+            subprocess.run(["swanctl", "--initiate", "--child", "hq-branch"], check=False)
             self._send_json(200, {"ok": True, "action": "vrrp-restore", "interface": "VRRP VIPs", "state": "master"})
+        elif self.path == "/action/ipsec-activate":
+            subprocess.run(["swanctl", "--load-all"], check=False)
+            child = "hq-branch-ha" if HA_ROLE == "BACKUP" else "hq-branch"
+            subprocess.run(["swanctl", "--initiate", "--child", child], check=False)
+            self._send_json(200, {"ok": True, "action": "ipsec-activate", "child": child})
+        elif self.path == "/action/ipsec-standby":
+            ike = "hq-branch-ha" if HA_ROLE == "BACKUP" else "hq-branch"
+            subprocess.run(["swanctl", "--terminate", "--ike", ike], check=False)
+            self._send_json(200, {"ok": True, "action": "ipsec-standby", "ike": ike})
         elif self.path == "/action/lateral-probe":
             # Send 2 real packets from Branch Staff IP (10.20.20.2) toward HQ Restricted DB (10.10.200.10)
             subprocess.run(["ping", "-c", "2", "-W", "1", "-I", "10.20.20.2", "10.10.200.10"], check=False)

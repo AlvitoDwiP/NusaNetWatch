@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""NusaNetWatch — Senior Enterprise SNMPv2c, BGP, OSPF, VRRP, IPSec & 3-Tier Firewall NOC."""
+"""NusaNetWatch — Senior Enterprise SNMPv2c, BGP, OSPF, VRRP, IPSec, 3-Tier Firewall & ITAM NOC."""
 
 import asyncio
 import csv
 import io
+import json
 import os
 import re
 import subprocess
 import time
 from collections import deque
-from datetime import datetime, timezone
-from typing import Any
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Any, Literal, Optional
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 RTR_BRANCH_IP = os.environ.get("RTR_BRANCH_IP", "10.20.10.2")
 RTR_BRANCH2_IP = os.environ.get("RTR_BRANCH2_IP", "10.20.10.3")
@@ -26,25 +29,67 @@ LEDGER_DB_URL = os.environ.get("LEDGER_DB_URL", "http://10.10.200.10:5432/health
 SNMP_COMMUNITY = os.environ.get("SNMP_COMMUNITY", "nusapay-ro")
 POLL_INTERVAL = float(os.environ.get("POLL_INTERVAL_SEC", "2"))
 
+BASE_DIR = Path(__file__).resolve().parent
+ASSETS_FILE = Path(os.environ.get("IT_ASSETS_FILE", str(BASE_DIR / "data" / "it_assets.json")))
+STATIC_DIR = BASE_DIR / "static"
+
+VALID_ASSET_STATUSES = {"IN_USE", "STANDBY_HA", "MAINTENANCE", "IN_STOCK", "RETIRED"}
+
 app = FastAPI(title="NusaNetWatch NOC")
-app.mount("/static", StaticFiles(directory="/app/static"), name="static")
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M:%S")
 
 
+class AssetCreate(BaseModel):
+    asset_tag: str = Field(..., min_length=3, max_length=64)
+    name: str = Field(..., min_length=2, max_length=120)
+    kind: Literal["hardware", "license"]
+    category: str = Field(..., min_length=2, max_length=64)
+    model: str = ""
+    serial_number: str = ""
+    site: str = Field(..., min_length=2, max_length=64)
+    ip_vlan: str = "-"
+    custodian: str = "-"
+    bast_number: str = "-"
+    vendor: str = "-"
+    expiry_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    status: Literal["IN_USE", "STANDBY_HA", "MAINTENANCE", "IN_STOCK", "RETIRED"] = "IN_USE"
+    linked_node: Optional[str] = None
+    notes: str = ""
+
+
+class AssetUpdate(BaseModel):
+    name: Optional[str] = None
+    category: Optional[str] = None
+    model: Optional[str] = None
+    serial_number: Optional[str] = None
+    site: Optional[str] = None
+    ip_vlan: Optional[str] = None
+    custodian: Optional[str] = None
+    bast_number: Optional[str] = None
+    vendor: Optional[str] = None
+    expiry_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    status: Optional[Literal["IN_USE", "STANDBY_HA", "MAINTENANCE", "IN_STOCK", "RETIRED"]] = None
+    linked_node: Optional[str] = None
+    notes: Optional[str] = None
+
+
 class MonitorState:
     def __init__(self) -> None:
         self.lock = asyncio.Lock()
+        self.assets_lock = asyncio.Lock()
         self.started_at = time.time()
         self.total_polls = 0
         self.healthy_polls = 0
         self.prev_octets: dict[str, dict[str, tuple[int, int, float]]] = {}
-        self.prev_wan_path: str | None = None
-        self.prev_vrrp_master: str | None = None
-        self.failover_start_ts: float | None = None
-        self.prev_ipsec_status: str | None = None
+        self.prev_wan_path: Optional[str] = None
+        self.prev_vrrp_master: Optional[str] = None
+        self.failover_start_ts: Optional[float] = None
+        self.prev_ipsec_status: Optional[str] = None
         self.prev_fw_packets: dict[str, int] = {
             "FW02_GUEST_TO_INTERNAL_DROP": 0,
             "FW03_SANDBOX_TO_PROD_DROP": 0,
@@ -75,6 +120,11 @@ class MonitorState:
                 "FW99_ZERO_TRUST_DEFAULT_DROP": {"packets": 0, "bytes": 0},
                 "HQ_DB_LATERAL_DROP": {"packets": 0, "bytes": 0},
             },
+            "sby": {
+                "ospf": {"active_path": "DOWN", "neighbors": []},
+                "bgp": {"asn": "AS 65003", "established_peers": 0},
+                "ipsec": {"status": "DOWN", "bytes_in": 0, "bytes_out": 0, "packets_in": 0, "packets_out": 0},
+            },
             "inspector": {"ospf_raw": "", "bgp_raw": "", "ipsec_raw": "", "routing_table": ""},
             "latency_history": [],
             "incidents": [],
@@ -93,6 +143,70 @@ class MonitorState:
 
 
 STATE = MonitorState()
+
+
+def load_raw_assets() -> list[dict[str, Any]]:
+    ASSETS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    if not ASSETS_FILE.exists():
+        ASSETS_FILE.write_text("[]", encoding="utf-8")
+        return []
+    try:
+        data = json.loads(ASSETS_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def save_raw_assets(assets: list[dict[str, Any]]) -> None:
+    ASSETS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = ASSETS_FILE.with_suffix(".json.tmp")
+    tmp_path.write_text(json.dumps(assets, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp_path, ASSETS_FILE)
+
+
+def enrich_asset(asset: dict[str, Any], latest: dict[str, Any]) -> dict[str, Any]:
+    item = dict(asset)
+    today = date.today()
+    days_remaining = 999
+    expiry_state = "ACTIVE"
+    try:
+        exp_dt = datetime.strptime(item.get("expiry_date", ""), "%Y-%m-%d").date()
+        days_remaining = (exp_dt - today).days
+        if days_remaining < 0:
+            expiry_state = "EXPIRED"
+        elif days_remaining <= 60:
+            expiry_state = "EXPIRING_SOON"
+        else:
+            expiry_state = "ACTIVE"
+    except Exception:
+        days_remaining = 0
+        expiry_state = "UNKNOWN"
+
+    linked = item.get("linked_node")
+    live_health = "TRACKED"
+    if linked in ("rtr-hq", "rtr-branch-1", "rtr-branch-2", "rtr-branch-sby"):
+        reachable = bool(latest.get("routers", {}).get(linked, {}).get("reachable", False))
+        live_health = "ONLINE" if reachable else "OFFLINE"
+    elif linked == "hq-payment-api":
+        api_ok = latest.get("probe", {}).get("payment_api_status") == "OK"
+        live_health = "ONLINE" if api_ok else "OFFLINE"
+
+    item["days_remaining"] = days_remaining
+    item["expiry_state"] = expiry_state
+    item["live_health"] = live_health
+    return item
+
+
+def build_assets_payload(raw_assets: list[dict[str, Any]], latest: dict[str, Any]) -> dict[str, Any]:
+    enriched = [enrich_asset(a, latest) for a in raw_assets]
+    summary = {
+        "total_assets": len(enriched),
+        "hardware_count": sum(1 for a in enriched if a.get("kind") == "hardware"),
+        "license_count": sum(1 for a in enriched if a.get("kind") == "license"),
+        "maintenance_count": sum(1 for a in enriched if a.get("status") == "MAINTENANCE"),
+        "expiring_or_expired_count": sum(1 for a in enriched if a.get("days_remaining", 999) <= 60),
+    }
+    return {"assets": enriched, "summary": summary}
 
 
 def run_snmp_walk(host: str, oid: str) -> dict[str, str]:
@@ -219,7 +333,7 @@ def attach_roles(snmp_data: dict[str, Any], roles: dict[str, str]) -> None:
 
 
 async def poll_loop() -> None:
-    STATE.add_incident("INFO", "SYSTEM", "NusaNetWatch Enterprise NOC started (BGP + OSPF + VRRP + IPSec).")
+    STATE.add_incident("INFO", "SYSTEM", "NusaNetWatch Enterprise NOC started (BGP + OSPF + VRRP + IPSec + ITAM).")
     async with httpx.AsyncClient() as client:
         while True:
             try:
@@ -248,25 +362,28 @@ async def poll_loop() -> None:
                 api_status, http_code = api_res
                 db_status, _ = db_res
 
-                ospf = tel_b1.get("ospf", {"active_path": "DOWN", "next_hop": None, "neighbors": [], "raw": ""})
-                bgp = tel_b1.get("bgp", {"asn": "AS 65002", "established_peers": 0, "raw": ""})
-                ipsec = tel_b1.get("ipsec", {"status": "DOWN", "bytes_in": 0, "bytes_out": 0, "packets_in": 0, "packets_out": 0, "raw": ""})
-
                 vrrp1 = tel_b1.get("vrrp", {}).get("state", "DOWN")
                 vrrp2 = tel_b2.get("vrrp", {}).get("state", "DOWN")
                 active_master = "rtr-branch-1" if vrrp1 == "MASTER" else ("rtr-branch-2" if vrrp2 == "MASTER" else "NONE")
+
+                # Follow active VRRP master for branch telemetry
+                tel_active = tel_b2 if active_master == "rtr-branch-2" else tel_b1
+
+                ospf = tel_active.get("ospf", {"active_path": "DOWN", "next_hop": None, "neighbors": [], "raw": ""})
+                bgp = tel_active.get("bgp", {"asn": "AS 65002", "established_peers": 0, "raw": ""})
+                ipsec = tel_active.get("ipsec", {"status": "DOWN", "bytes_in": 0, "bytes_out": 0, "packets_in": 0, "packets_out": 0, "raw": ""})
 
                 if STATE.prev_vrrp_master is not None and active_master != STATE.prev_vrrp_master:
                     sev = "RESOLVED" if active_master == "rtr-branch-1" else "WARNING"
                     STATE.add_incident(sev, "VRRP_HA", f"Branch VRRP VIP (10.20.x.1) active gateway switched to {active_master}.")
                 STATE.prev_vrrp_master = active_master
 
-                fw_b1 = tel_b1.get("firewall", {})
+                fw_branch = tel_active.get("firewall", {})
                 fw_hq = tel_hq.get("firewall", {})
                 firewall = {
-                    "FW02_GUEST_TO_INTERNAL_DROP": fw_b1.get("FW02_GUEST_TO_INTERNAL_DROP", {"packets": 0, "bytes": 0}),
-                    "FW03_SANDBOX_TO_PROD_DROP": fw_b1.get("FW03_SANDBOX_TO_PROD_DROP", {"packets": 0, "bytes": 0}),
-                    "FW99_ZERO_TRUST_DEFAULT_DROP": fw_b1.get("FW99_ZERO_TRUST_DEFAULT_DROP", {"packets": 0, "bytes": 0}),
+                    "FW02_GUEST_TO_INTERNAL_DROP": fw_branch.get("FW02_GUEST_TO_INTERNAL_DROP", {"packets": 0, "bytes": 0}),
+                    "FW03_SANDBOX_TO_PROD_DROP": fw_branch.get("FW03_SANDBOX_TO_PROD_DROP", {"packets": 0, "bytes": 0}),
+                    "FW99_ZERO_TRUST_DEFAULT_DROP": fw_branch.get("FW99_ZERO_TRUST_DEFAULT_DROP", {"packets": 0, "bytes": 0}),
                     "HQ_DB_LATERAL_DROP": fw_hq.get("HQ_DB_LATERAL_DROP", {"packets": 0, "bytes": 0}),
                 }
 
@@ -320,22 +437,22 @@ async def poll_loop() -> None:
                         "global_status": global_status,
                         "sla_percent": sla_pct,
                         "routers": {"rtr-branch-1": snmp_b1, "rtr-branch-2": snmp_b2, "rtr-branch-sby": snmp_sby, "rtr-hq": snmp_hq},
-                        "sby": {
-                            "ospf": tel_sby.get("ospf", {"active_path": "DOWN", "neighbors": []}),
-                            "bgp": tel_sby.get("bgp", {"asn": "AS 65003", "established_peers": 0}),
-                            "ipsec": tel_sby.get("ipsec", {"status": "DOWN", "bytes_in": 0, "bytes_out": 0, "packets_in": 0, "packets_out": 0}),
-                        },
                         "wan": ospf,
                         "bgp": bgp,
                         "vrrp": {"active_master": active_master, "rtr1": vrrp1, "rtr2": vrrp2},
                         "ipsec": ipsec,
                         "probe": {"payment_api_status": api_status, "http_code": http_code, "rtt_ms": rtt_ms, "packet_loss_pct": loss_pct, "ledger_db_status": db_status},
                         "firewall": firewall,
+                        "sby": {
+                            "ospf": tel_sby.get("ospf", {"active_path": "DOWN", "neighbors": []}),
+                            "bgp": tel_sby.get("bgp", {"asn": "AS 65003", "established_peers": 0}),
+                            "ipsec": tel_sby.get("ipsec", {"status": "DOWN", "bytes_in": 0, "bytes_out": 0, "packets_in": 0, "packets_out": 0}),
+                        },
                         "inspector": {
                             "ospf_raw": ospf.get("raw", ""),
                             "bgp_raw": bgp.get("raw", ""),
                             "ipsec_raw": ipsec.get("raw", ""),
-                            "routing_table": tel_b1.get("routing_table", ""),
+                            "routing_table": tel_active.get("routing_table", ""),
                         },
                         "latency_history": list(STATE.latency_history),
                         "incidents": list(STATE.incidents),
@@ -348,12 +465,13 @@ async def poll_loop() -> None:
 
 @app.on_event("startup")
 async def startup_event() -> None:
+    ASSETS_FILE.parent.mkdir(parents=True, exist_ok=True)
     asyncio.create_task(poll_loop())
 
 
 @app.get("/")
 async def index() -> FileResponse:
-    return FileResponse("/app/static/index.html")
+    return FileResponse(str(STATIC_DIR / "index.html"))
 
 
 @app.get("/api/metrics")
@@ -362,39 +480,163 @@ async def get_metrics() -> JSONResponse:
         return JSONResponse(STATE.latest)
 
 
+@app.get("/api/assets")
+async def get_assets() -> JSONResponse:
+    async with STATE.assets_lock:
+        raw_assets = load_raw_assets()
+    async with STATE.lock:
+        latest_snap = dict(STATE.latest)
+    return JSONResponse(build_assets_payload(raw_assets, latest_snap))
+
+
+@app.post("/api/assets")
+async def create_asset(payload: AssetCreate) -> JSONResponse:
+    tag = payload.asset_tag.strip()
+    async with STATE.assets_lock:
+        raw_assets = load_raw_assets()
+        if any(a.get("asset_tag", "").lower() == tag.lower() for a in raw_assets):
+            raise HTTPException(status_code=400, detail=f"Asset tag '{tag}' already exists.")
+        new_item = payload.model_dump()
+        new_item["asset_tag"] = tag
+        raw_assets.append(new_item)
+        save_raw_assets(raw_assets)
+    STATE.add_incident("INFO", "IT_ASSET", f"Registered IT asset {tag} ({payload.name}) assigned to {payload.custodian}.")
+    async with STATE.lock:
+        latest_snap = dict(STATE.latest)
+    return JSONResponse(enrich_asset(new_item, latest_snap), status_code=201)
+
+
+@app.patch("/api/assets/{asset_tag}")
+async def update_asset(asset_tag: str, payload: AssetUpdate) -> JSONResponse:
+    updates = payload.model_dump(exclude_unset=True)
+    async with STATE.assets_lock:
+        raw_assets = load_raw_assets()
+        target = None
+        for item in raw_assets:
+            if item.get("asset_tag") == asset_tag:
+                item.update(updates)
+                target = item
+                break
+        if target is None:
+            raise HTTPException(status_code=404, detail=f"Asset '{asset_tag}' not found.")
+        save_raw_assets(raw_assets)
+    STATE.add_incident(
+        "INFO",
+        "IT_ASSET",
+        f"Updated IT asset {asset_tag}: status={target.get('status')}, PIC={target.get('custodian')}, BAST={target.get('bast_number')}.",
+    )
+    async with STATE.lock:
+        latest_snap = dict(STATE.latest)
+    return JSONResponse(enrich_asset(target, latest_snap))
+
+
+@app.get("/api/export/assets-csv")
+async def export_assets_csv() -> Response:
+    async with STATE.assets_lock:
+        raw_assets = load_raw_assets()
+    async with STATE.lock:
+        latest_snap = dict(STATE.latest)
+    enriched = [enrich_asset(a, latest_snap) for a in raw_assets]
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(
+        [
+            "Asset Tag",
+            "Name",
+            "Kind",
+            "Category",
+            "Model",
+            "Serial Number",
+            "Site",
+            "IP / VLAN",
+            "Custodian (PIC)",
+            "BAST Number",
+            "Vendor",
+            "Expiry Date",
+            "Days Remaining",
+            "Expiry State",
+            "Status",
+            "Live Health",
+        ]
+    )
+    for a in enriched:
+        writer.writerow(
+            [
+                a.get("asset_tag", ""),
+                a.get("name", ""),
+                a.get("kind", ""),
+                a.get("category", ""),
+                a.get("model", ""),
+                a.get("serial_number", ""),
+                a.get("site", ""),
+                a.get("ip_vlan", ""),
+                a.get("custodian", ""),
+                a.get("bast_number", ""),
+                a.get("vendor", ""),
+                a.get("expiry_date", ""),
+                a.get("days_remaining", ""),
+                a.get("expiry_state", ""),
+                a.get("status", ""),
+                a.get("live_health", ""),
+            ]
+        )
+
+    return Response(
+        content=output.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=nusanetwatch_it_assets_report.csv"},
+    )
+
+
 @app.post("/api/action/failover")
 async def trigger_failover() -> JSONResponse:
+    async with STATE.lock:
+        master = STATE.latest.get("vrrp", {}).get("active_master", "rtr-branch-1")
+    target_ip = RTR_BRANCH2_IP if master == "rtr-branch-2" else RTR_BRANCH_IP
     async with httpx.AsyncClient() as client:
-        resp = await client.post(f"http://{RTR_BRANCH_IP}:9100/action/failover", timeout=3.0)
+        resp = await client.post(f"http://{target_ip}:9100/action/failover", timeout=3.0)
         data = resp.json()
-    STATE.add_incident("INFO", "OPERATOR", "Operator triggered ISP-A link down simulation.")
+    STATE.add_incident("INFO", "OPERATOR", f"Operator triggered ISP-A link down simulation on {master}.")
     return JSONResponse(data, status_code=resp.status_code)
 
 
 @app.post("/api/action/restore")
 async def trigger_restore() -> JSONResponse:
+    async with STATE.lock:
+        master = STATE.latest.get("vrrp", {}).get("active_master", "rtr-branch-1")
+    target_ip = RTR_BRANCH2_IP if master == "rtr-branch-2" else RTR_BRANCH_IP
     async with httpx.AsyncClient() as client:
-        resp = await client.post(f"http://{RTR_BRANCH_IP}:9100/action/restore", timeout=3.0)
+        resp = await client.post(f"http://{target_ip}:9100/action/restore", timeout=3.0)
         data = resp.json()
-    STATE.add_incident("INFO", "OPERATOR", "Operator restored ISP-A primary link.")
+    STATE.add_incident("INFO", "OPERATOR", f"Operator restored ISP-A primary link on {master}.")
     return JSONResponse(data, status_code=resp.status_code)
 
 
 @app.post("/api/action/vrrp-failover")
 async def trigger_vrrp_failover() -> JSONResponse:
     async with httpx.AsyncClient() as client:
-        resp = await client.post(f"http://{RTR_BRANCH_IP}:9100/action/vrrp-failover", timeout=3.0)
+        resp = await client.post(f"http://{RTR_BRANCH_IP}:9100/action/vrrp-failover", timeout=5.0)
         data = resp.json()
-    STATE.add_incident("INFO", "OPERATOR", "Operator triggered VRRP failover on rtr-branch-1 -> rtr-branch-2.")
+        await asyncio.sleep(1.5)
+        try:
+            await client.post(f"http://{RTR_BRANCH2_IP}:9100/action/ipsec-activate", timeout=5.0)
+        except Exception:
+            pass
+    STATE.add_incident("INFO", "OPERATOR", "Operator triggered VRRP failover: rtr-branch-1 -> rtr-branch-2 (IPSec hq-branch-ha activated).")
     return JSONResponse(data, status_code=resp.status_code)
 
 
 @app.post("/api/action/vrrp-restore")
 async def trigger_vrrp_restore() -> JSONResponse:
     async with httpx.AsyncClient() as client:
-        resp = await client.post(f"http://{RTR_BRANCH_IP}:9100/action/vrrp-restore", timeout=3.0)
+        try:
+            await client.post(f"http://{RTR_BRANCH2_IP}:9100/action/ipsec-standby", timeout=5.0)
+        except Exception:
+            pass
+        resp = await client.post(f"http://{RTR_BRANCH_IP}:9100/action/vrrp-restore", timeout=5.0)
         data = resp.json()
-    STATE.add_incident("INFO", "OPERATOR", "Operator restored VRRP Master priority on rtr-branch-1.")
+    STATE.add_incident("INFO", "OPERATOR", "Operator restored VRRP Master priority on rtr-branch-1 (IPSec hq-branch restored).")
     return JSONResponse(data, status_code=resp.status_code)
 
 
